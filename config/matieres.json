@@ -1,0 +1,202 @@
+{
+  "projet": {
+    "nom": "ReviseL3-MDO",
+    "formation": "Licence 3 Management des Organisations",
+    "etablissement": "IAE de Valenciennes — UPHF",
+    "versionSchema": 1
+  },
+  "ues": [
+    {
+      "id": "coeur-management",
+      "nom": "Bloc Cœur de Management",
+      "description": "Fondamentaux stratégiques et opérationnels du management des organisations : gestion humaine, commerciale et financière.",
+      "ordre": 1
+    },
+    {
+      "id": "monde-des-affaires",
+      "nom": "UE : Appréhender le monde des affaires",
+      "description": "Maîtrise du cadre juridique régissant les relations individuelles et collectives de travail.",
+      "ordre": 2
+    },
+    {
+      "id": "outils-numeriques-quantitatifs",
+      "nom": "UE : Maîtriser les outils numériques et quantitatifs",
+      "description": "Conception visuelle, chaîne graphique et transformation numérique des systèmes d'information.",
+      "ordre": 3
+    },
+    {
+      "id": "anglais-communication",
+      "nom": "UE : S'exprimer et communiquer en Anglais",
+      "description": "Anglais managérial appliqué aux affaires internationales et préparation intensive au TOEIC.",
+      "ordre": 4
+    },
+    {
+      "id": "pratiques-pro",
+      "nom": "UE : Se positionner vis-à-vis d'un champ professionnel",
+      "description": "Posture professionnelle, réflexivité, conduite de stage/alternance et insertion métier.",
+      "ordre": 5
+    }
+  ],
+  "matieres": [
+    {
+      "numero": 1,
+      "slug": "rh-management-equipe",
+      "nom": "RH et management d'équipe",
+      "nomCourt": "RH & Management",
+      "ueId": "coeur-management",
+      "icone": "Users",
+      "couleur": "indigo",
+      "accentHex": "#4f46e5",
+      "gabarit": "rh-management",
+      "dossierCours": "../Semestre 1/RH et Management d'équipe",
+      "dossierSources": "sources/rh-management-equipe",
+      "dossierFiches": "content/fiches/rh-management-equipe",
+      "description": "Théories des organisations, styles de leadership, motivation, GPEC, recrutement, évaluation et dynamique de groupe.",
+      "attentesPartiel": [
+        "Mobiliser les auteurs et courants de pensée avec dates et apports exacts",
+        "Relier grilles managériales (Blake & Mouton, Hersey & Blanchard...) aux situations d'équipe",
+        "Structurer les processus RH (recrutement, intégration, formation, GPEC) et leurs KPI"
+      ]
+    },
+    {
+      "numero": 2,
+      "slug": "marketing-b2b-distribution",
+      "nom": "Marketing B to B et distribution",
+      "nomCourt": "Marketing B2B & Distrib.",
+      "ueId": "coeur-management",
+      "icone": "ShoppingBag",
+      "couleur": "orange",
+      "accentHex": "#ea580c",
+      "gabarit": "marketing-b2b",
+      "dossierCours": "../Semestre 1/Marketing B to B et distribution",
+      "dossierSources": "sources/marketing-b2b-distribution",
+      "dossierFiches": "content/fiches/marketing-b2b-distribution",
+      "description": "Spécificités des marchés interentreprises, centre d'achat, circuits et stratégies de distribution, trade marketing et indicateurs commerciaux.",
+      "attentesPartiel": [
+        "Distinguer B2B vs B2C (demande dérivée, cycle long, centre d'achat Webster & Wind)",
+        "Maîtriser les stratégies de distribution (intensive, sélective, exclusive) et conflits de canaux",
+        "Calculer et interpréter les KPI commerciaux (DN, DV, taux de marge, panier, LTV/CAC)"
+      ]
+    },
+    {
+      "numero": 3,
+      "slug": "financement-investissement",
+      "nom": "Financement et investissement",
+      "nomCourt": "Finance & Invest.",
+      "ueId": "coeur-management",
+      "icone": "TrendingUp",
+      "couleur": "emerald",
+      "accentHex": "#059669",
+      "gabarit": "finance-investissement",
+      "dossierCours": "../Semestre 1/Finance, investissement et financement",
+      "dossierSources": "sources/financement-investissement",
+      "dossierFiches": "content/fiches/financement-investissement",
+      "description": "Analyse financière (SIG, CAF, BFR), choix d'investissement (VAN, TRI, IP, DRCI), coût du capital et modes de financement.",
+      "attentesPartiel": [
+        "Écrire les formules exactes avec légende des variables et unités",
+        "Construire sans erreur les tableaux de flux (EBE, DAP, IS, variation de BFRE, VR)",
+        "Dérouler chaque calcul étape par étape et arbitrer entre projets concurrents"
+      ]
+    },
+    {
+      "numero": 4,
+      "slug": "droit-du-travail",
+      "nom": "Droit du travail",
+      "nomCourt": "Droit du travail",
+      "ueId": "monde-des-affaires",
+      "icone": "Scale",
+      "couleur": "rose",
+      "accentHex": "#e11d48",
+      "gabarit": "droit-travail",
+      "dossierCours": "../Semestre 1/Droit du travail",
+      "dossierSources": "sources/droit-du-travail",
+      "dossierFiches": "content/fiches/droit-du-travail",
+      "description": "Relation individuelle et collective de travail : qualification, embauche, exécution, pouvoirs de l'employeur, rupture du contrat et IRP.",
+      "attentesPartiel": [
+        "Citer les articles du Code du travail et les grands arrêts de la Cour de cassation",
+        "Vérifier systématiquement les conditions cumulatives, délais et exceptions légales",
+        "Résoudre les cas pratiques selon le syllogisme juridique (Faits / Problème / Règle / Application)"
+      ]
+    },
+    {
+      "numero": 5,
+      "slug": "outils-creation-graphique",
+      "nom": "Outils création graphique",
+      "nomCourt": "Création graphique",
+      "ueId": "outils-numeriques-quantitatifs",
+      "icone": "Palette",
+      "couleur": "fuchsia",
+      "accentHex": "#c026d3",
+      "gabarit": "creation-graphique",
+      "dossierCours": "../Semestre 1/Outils création graphique",
+      "dossierSources": "sources/outils-creation-graphique",
+      "dossierFiches": "content/fiches/outils-creation-graphique",
+      "description": "Principes de composition, typographie, colorimétrie (RVB/CMJN), formats vectoriels vs matriciels, PAO et chaîne de production print/web.",
+      "attentesPartiel": [
+        "Distinguer rigoureusement image matricielle (pixels/DPI) et vectorielle (courbes de Bézier)",
+        "Choisir les profils colorimétriques (RVB vs CMJN) et formats d'export adaptés (PDF/X, SVG, PNG, WebP)",
+        "Appliquer les règles de hiérarchie visuelle, grilles, marges/fonds perdus et raccourcis logiciels"
+      ]
+    },
+    {
+      "numero": 6,
+      "slug": "digitalisation-si",
+      "nom": "Digitalisation et système d’information",
+      "nomCourt": "Digitalisation & SI",
+      "ueId": "outils-numeriques-quantitatifs",
+      "icone": "Network",
+      "couleur": "cyan",
+      "accentHex": "#0891b2",
+      "gabarit": "digitalisation-si",
+      "dossierCours": "../Semestre 1/Digitalisation et système d'information",
+      "dossierSources": "sources/digitalisation-si",
+      "dossierFiches": "content/fiches/digitalisation-si",
+      "description": "Urbanisation des SI, ERP/CRM, modélisation des processus (BPMN) et des données (MCD/MLD), gouvernance IT, cybersécurité et conduite du changement.",
+      "attentesPartiel": [
+        "Schématiser clairement les flux, architectures et processus BPMN/MCD en Mermaid.js",
+        "Définir précisément les sigles et concepts SI (ERP, API, SaaS, RGPD, SOA, urbanisme SI)",
+        "Analyser les enjeux organisationnels et humains d'un projet de transformation numérique"
+      ]
+    },
+    {
+      "numero": 7,
+      "slug": "anglais-management-toeic",
+      "nom": "Management English for International Communication 3 (dont TOEIC)",
+      "nomCourt": "Management English & TOEIC",
+      "ueId": "anglais-communication",
+      "icone": "Globe",
+      "couleur": "blue",
+      "accentHex": "#2563eb",
+      "gabarit": "anglais-toeic",
+      "dossierCours": "../Semestre 1/Business English",
+      "dossierSources": "sources/anglais-management-toeic",
+      "dossierFiches": "content/fiches/anglais-management-toeic",
+      "description": "Vocabulaire managérial et financier en anglais, rédaction professionnelle, grammaire stratégique TOEIC, faux-amis et entraînement Part 5 & 6.",
+      "attentesPartiel": [
+        "Mémoriser le lexique business bilingue en contexte (collocations et registres formels)",
+        "Maîtriser les pièges grammaticaux récurrents du TOEIC (temps, prépositions, voix passive, conditionnel)",
+        "Déjouer les faux-amis FR/EN et s'entraîner sur des QCM calibrés TOEIC Part 5 & Part 6"
+      ]
+    },
+    {
+      "numero": 8,
+      "slug": "pratiques-professionnelles",
+      "nom": "Développer des pratiques professionnelles",
+      "nomCourt": "Pratiques pro.",
+      "ueId": "pratiques-pro",
+      "icone": "Briefcase",
+      "couleur": "amber",
+      "accentHex": "#d97706",
+      "gabarit": "pratiques-pro",
+      "dossierCours": "../Semestre 1/Projet et pratiques managériales",
+      "dossierSources": "sources/pratiques-professionnelles",
+      "dossierFiches": "content/fiches/pratiques-professionnelles",
+      "description": "Méthodologie du rapport et de la soutenance, posture managériale, analyse réflexive (STAR, Kolb), gestion de projet et préparation à l'insertion.",
+      "attentesPartiel": [
+        "Appliquer les grilles d'analyse réflexive (cycle de Kolb, méthode STAR, SWOT personnel)",
+        "Formuler des compétences observables et des livrables concrets en contexte de stage/alternance",
+        "Structurer l'argumentation écrite et orale face à un jury ou un recruteur"
+      ]
+    }
+  ]
+}

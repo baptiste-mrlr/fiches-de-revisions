@@ -1,0 +1,27 @@
+# Dépendances Node & build frontend
+node_modules/
+web/node_modules/
+web/dist/
+web/.vite/
+web/src/generated/
+
+# Environnements & caches Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Fichiers système & éditeurs
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.*
+
+# Supports de cours bruts des enseignants (non publiés sur GitHub par défaut)
+sources/**
+!sources/
+!sources/*/
+!sources/*/.gitkeep
+!sources/README.md

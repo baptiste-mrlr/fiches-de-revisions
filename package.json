@@ -1,0 +1,12 @@
+{
+  "name": "revise-l3-mdo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Espace de travail agentique et application statique de révision — Licence 3 Management des Organisations (IAE de Valenciennes)",
+  "scripts": {
+    "index": "node scripts/build_index.mjs",
+    "dev": "npm --prefix web run dev",
+    "build": "node scripts/build_index.mjs && npm --prefix web run build",
+    "preview": "npm --prefix web run preview"
+  }
+}

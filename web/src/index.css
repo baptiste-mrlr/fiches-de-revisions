@@ -1,0 +1,212 @@
+@import "tailwindcss";
+
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    :root:not(:has(> head > meta[name="color-scheme"][content="light"])) & {
+      @slot;
+    }
+  }
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) & {
+    @slot;
+  }
+}
+
+:root {
+  color-scheme: light dark;
+  --accent-tab: #4f46e5;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+  --accent-tab: #818cf8;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+  --accent-tab: #4f46e5;
+}
+
+html {
+  scroll-behavior: smooth;
+  accent-color: var(--accent-tab);
+}
+
+/* Native Modal Dialog scroll containment (prevent-page-scroll-under-modal-dialog) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(3px);
+}
+
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Tabs underline via ::after without layout shift */
+[role="tablist"] {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+[role="tablist"]::-webkit-scrollbar {
+  display: none;
+}
+
+[role="tab"] {
+  position: relative;
+  flex: none;
+}
+
+[role="tab"][aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 3px solid var(--accent-tab);
+}
+
+/* Responsive data tables inside Markdown */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+  border-radius: 0.75rem;
+  border: 1px solid rgb(226 232 240);
+  margin-block: 1.25rem;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .table-wrapper {
+  border-color: rgb(30 41 59);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .table-wrapper {
+    border-color: rgb(30 41 59);
+  }
+}
+
+.table-wrapper table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.9rem;
+}
+
+.table-wrapper thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+/* Prose / KaTeX spacing refinements */
+.fiche-prose h2 {
+  scroll-margin-top: 5.5rem;
+}
+.fiche-prose h3,
+.fiche-prose h4 {
+  scroll-margin-top: 5.5rem;
+}
+
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.35rem;
+  margin-block: 0.5rem;
+}
+
+/* 3D Flip utility for Flashcards */
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+/* A4 Print / PDF Export Stylesheet */
+.print-only-header,
+.print-only-revision {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 15mm 14mm 16mm 14mm;
+  }
+
+  :root {
+    color-scheme: light !important;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 10.5pt !important;
+    line-height: 1.48 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-header {
+    display: flex !important;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 1.5px solid #cbd5e1;
+    padding-bottom: 6pt;
+    margin-bottom: 14pt;
+    font-size: 8.5pt;
+    color: #475569 !important;
+  }
+
+  .print-only-revision {
+    display: block !important;
+  }
+
+  .print-show-panel {
+    display: block !important;
+  }
+
+  .print-avoid-break,
+  .admonition-card,
+  .katex-display,
+  .mermaid-container,
+  .table-wrapper,
+  blockquote,
+  pre {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .admonition-card {
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-left-width: 4px !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+  }
+
+  h2,
+  h3,
+  h4 {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+    color: #0f172a !important;
+  }
+
+  .table-wrapper {
+    overflow: visible !important;
+    max-inline-size: none !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  a {
+    color: #0f172a !important;
+    text-decoration: none !important;
+  }
+}

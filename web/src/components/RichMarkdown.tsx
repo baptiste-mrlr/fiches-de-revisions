@@ -1,0 +1,264 @@
+import { Children, isValidElement, type ReactNode } from 'react';
+import ReactMarkdown, { type Components } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import {
+  AlertTriangle,
+  BookMarked,
+  Calculator,
+  Landmark,
+  Lightbulb,
+  type LucideIcon,
+} from 'lucide-react';
+import { slugifyHeading, splitAdmonitions, type AdmonitionType } from '../lib/admonitions';
+import { MermaidDiagram } from './MermaidDiagram';
+
+interface AdmonitionStyle {
+  label: string;
+  Icon: LucideIcon;
+  container: string;
+  headerText: string;
+  badgeBg: string;
+}
+
+const ADMONITION_STYLES: Record<AdmonitionType, AdmonitionStyle> = {
+  definition: {
+    label: 'Définition',
+    Icon: BookMarked,
+    container:
+      'border-blue-200 border-l-blue-600 bg-blue-50/70 dark:border-blue-900/60 dark:border-l-blue-400 dark:bg-blue-950/30',
+    headerText: 'text-blue-900 dark:text-blue-200',
+    badgeBg: 'bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200',
+  },
+  auteur: {
+    label: 'Auteur / Jurisprudence',
+    Icon: Landmark,
+    container:
+      'border-purple-200 border-l-purple-600 bg-purple-50/70 dark:border-purple-900/60 dark:border-l-purple-400 dark:bg-purple-950/30',
+    headerText: 'text-purple-900 dark:text-purple-200',
+    badgeBg: 'bg-purple-100 text-purple-800 dark:bg-purple-900/60 dark:text-purple-200',
+  },
+  formule: {
+    label: 'Formule & Calcul',
+    Icon: Calculator,
+    container:
+      'border-emerald-200 border-l-emerald-600 bg-emerald-50/70 dark:border-emerald-900/60 dark:border-l-emerald-400 dark:bg-emerald-950/30',
+    headerText: 'text-emerald-900 dark:text-emerald-200',
+    badgeBg: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200',
+  },
+  vigilance: {
+    label: 'Point de vigilance',
+    Icon: AlertTriangle,
+    container:
+      'border-amber-200 border-l-amber-600 bg-amber-50/80 dark:border-amber-900/60 dark:border-l-amber-400 dark:bg-amber-950/30',
+    headerText: 'text-amber-950 dark:text-amber-200',
+    badgeBg: 'bg-amber-100 text-amber-900 dark:bg-amber-900/60 dark:text-amber-200',
+  },
+  exemple: {
+    label: 'Cas pratique / Exemple',
+    Icon: Lightbulb,
+    container:
+      'border-slate-200 border-l-slate-700 bg-slate-100/80 dark:border-slate-800 dark:border-l-slate-400 dark:bg-slate-900/80',
+    headerText: 'text-slate-900 dark:text-slate-100',
+    badgeBg: 'bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200',
+  },
+};
+
+function extractPlainText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') {
+    return String(node);
+  }
+  if (Array.isArray(node)) {
+    return node.map(extractPlainText).join('');
+  }
+  if (isValidElement<{ children?: ReactNode }>(node)) {
+    return extractPlainText(node.props.children);
+  }
+  return '';
+}
+
+function createMarkdownComponents(headingCounts: Map<string, number>): Components {
+  const nextHeadingId = (children: ReactNode) => {
+    const raw = extractPlainText(children);
+    const base = slugifyHeading(raw) || 'section';
+    const count = headingCounts.get(base) ?? 0;
+    headingCounts.set(base, count + 1);
+    return count === 0 ? base : `${base}-${count + 1}`;
+  };
+
+  return {
+    h2: ({ children }) => {
+      const id = nextHeadingId(children);
+      return (
+        <h2
+          id={id}
+          className="mt-9 mb-4 border-b border-slate-200 pb-2 text-xl font-bold tracking-tight text-slate-900 first:mt-0 dark:border-slate-800 dark:text-slate-50"
+        >
+          {children}
+        </h2>
+      );
+    },
+    h3: ({ children }) => {
+      const id = nextHeadingId(children);
+      return (
+        <h3 id={id} className="mt-6 mb-2.5 text-lg font-semibold text-slate-900 dark:text-slate-100">
+          {children}
+        </h3>
+      );
+    },
+    h4: ({ children }) => {
+      const id = nextHeadingId(children);
+      return (
+        <h4 id={id} className="mt-4 mb-2 text-base font-semibold text-slate-800 dark:text-slate-200">
+          {children}
+        </h4>
+      );
+    },
+    p: ({ children }) => <p className="my-3 leading-relaxed text-slate-700 dark:text-slate-300">{children}</p>,
+    ul: ({ children }) => (
+      <ul className="my-3 list-disc space-y-1.5 pl-6 text-slate-700 dark:text-slate-300">{children}</ul>
+    ),
+    ol: ({ children }) => (
+      <ol className="my-3 list-decimal space-y-1.5 pl-6 text-slate-700 dark:text-slate-300">{children}</ol>
+    ),
+    li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+    blockquote: ({ children }) => (
+      <blockquote className="my-4 border-l-4 border-indigo-400 bg-indigo-50/50 py-2 pr-4 pl-4 text-sm text-slate-700 dark:border-indigo-500 dark:bg-indigo-950/30 dark:text-slate-300">
+        {children}
+      </blockquote>
+    ),
+    table: ({ children }) => (
+      <div tabIndex={0} role="region" aria-label="Tableau du cours" className="table-wrapper">
+        <table className="min-w-full text-left">{children}</table>
+      </div>
+    ),
+    thead: ({ children }) => (
+      <thead className="bg-slate-100 text-xs font-semibold tracking-wide text-slate-700 uppercase dark:bg-slate-800 dark:text-slate-200">
+        {children}
+      </thead>
+    ),
+    tbody: ({ children }) => (
+      <tbody className="divide-y divide-slate-200 bg-white dark:divide-slate-800 dark:bg-slate-900/60">
+        {children}
+      </tbody>
+    ),
+    th: ({ children }) => (
+      <th className="border-b border-slate-200 px-3.5 py-2.5 whitespace-nowrap dark:border-slate-700">
+        {children}
+      </th>
+    ),
+    td: ({ children }) => (
+      <td className="px-3.5 py-2.5 align-top text-slate-700 dark:text-slate-300">{children}</td>
+    ),
+    code: ({ className, children, ...props }) => {
+      const match = /language-([\w-]+)/.exec(className || '');
+      const lang = match?.[1]?.toLowerCase();
+      const rawCode = Children.toArray(children).join('').replace(/\n$/, '');
+
+      if (lang === 'mermaid') {
+        return <MermaidDiagram chart={rawCode} />;
+      }
+
+      const isBlock = Boolean(match) || rawCode.includes('\n');
+      if (isBlock) {
+        return (
+          <pre className="my-4 overflow-x-auto rounded-xl border border-slate-200 bg-slate-900 p-4 text-xs leading-relaxed text-slate-100 dark:border-slate-800">
+            <code className={className} {...props}>
+              {children}
+            </code>
+          </pre>
+        );
+      }
+
+      return (
+        <code
+          className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[0.85em] text-slate-800 dark:bg-slate-800 dark:text-slate-200"
+          {...props}
+        >
+          {children}
+        </code>
+      );
+    },
+    pre: ({ children }) => <>{children}</>,
+    hr: () => <hr className="my-7 border-slate-200 dark:border-slate-800" />,
+  };
+}
+
+interface RichMarkdownProps {
+  markdown: string;
+}
+
+export function RichMarkdown({ markdown }: RichMarkdownProps) {
+  const segments = splitAdmonitions(markdown);
+  const headingCounts = new Map<string, number>();
+  const components = createMarkdownComponents(headingCounts);
+
+  return (
+    <div className="fiche-prose">
+      {segments.map((seg, idx) => {
+        if (seg.kind === 'markdown') {
+          return (
+            <ReactMarkdown
+              key={idx}
+              remarkPlugins={[remarkGfm, remarkMath]}
+              rehypePlugins={[rehypeKatex]}
+              components={components}
+            >
+              {seg.content}
+            </ReactMarkdown>
+          );
+        }
+
+        const style = ADMONITION_STYLES[seg.type];
+        const Icon = style.Icon;
+        return (
+          <aside
+            key={idx}
+            className={`admonition-card print-avoid-break my-5 rounded-xl border border-l-4 p-4 sm:p-5 ${style.container}`}
+          >
+            <div className={`mb-2.5 flex flex-wrap items-center gap-2 ${style.headerText}`}>
+              <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-semibold ${style.badgeBg}`}>
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                {style.label}
+              </span>
+              {seg.title ? (
+                <span className="text-sm font-bold sm:text-base">
+                  <InlineMarkdown content={seg.title} />
+                </span>
+              ) : null}
+            </div>
+            <div className="text-sm sm:text-[0.95rem] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm, remarkMath]}
+                rehypePlugins={[rehypeKatex]}
+                components={components}
+              >
+                {seg.content}
+              </ReactMarkdown>
+            </div>
+          </aside>
+        );
+      })}
+    </div>
+  );
+}
+
+export function InlineMarkdown({ content }: { content: string }) {
+  return (
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm, remarkMath]}
+      rehypePlugins={[rehypeKatex]}
+      components={{
+        p: ({ children }) => <span>{children}</span>,
+        code: ({ children }) => (
+          <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.88em] dark:bg-slate-800">
+            {children}
+          </code>
+        ),
+      }}
+    >
+      {content}
+    </ReactMarkdown>
+  );
+}
