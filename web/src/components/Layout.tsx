@@ -38,11 +38,11 @@ export function Layout({ children, fiches, matieres }: LayoutProps) {
             to="/"
             className="flex items-center gap-2.5 font-bold tracking-tight text-slate-900 dark:text-slate-50"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
               <GraduationCap className="h-5 w-5" aria-hidden="true" />
             </span>
-            <span className="flex flex-col leading-none">
-              <span className="text-base">ReviseL3-MDO</span>
+            <span className="flex flex-col leading-tight">
+              <span className="text-sm sm:text-base">Fiches de révisions L3 MDO</span>
               <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 IAE de Valenciennes
               </span>
@@ -70,7 +70,7 @@ export function Layout({ children, fiches, matieres }: LayoutProps) {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
 
       <footer className="no-print border-t border-slate-200 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-        ReviseL3-MDO · Licence 3 Management des Organisations — IAE de Valenciennes · Application statique compatible GitHub Pages
+        Fiches de révisions L3 MDO · Licence 3 Management des Organisations — IAE de Valenciennes · Application statique compatible GitHub Pages
       </footer>
 
       <SearchDialog

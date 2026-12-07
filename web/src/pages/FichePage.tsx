@@ -134,7 +134,7 @@ export function FichePage({
       {/* En-tête réservé à l'impression A4 */}
       <div className="print-only-header">
         <span>
-          <strong>ReviseL3-MDO</strong> · {matiere.nom} · {fiche.chapitre}
+          <strong>Fiches de révisions L3 MDO</strong> · {matiere.nom} · {fiche.chapitre}
         </span>
         <span>{fiche.titre}</span>
       </div>
