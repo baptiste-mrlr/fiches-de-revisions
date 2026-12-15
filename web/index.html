@@ -12,10 +12,19 @@
     <meta name="apple-mobile-web-app-title" content="ReviseL3 MDO" />
     <script>
       try {
-        var s = localStorage.getItem("color-scheme");
-        if (s === "light" || s === "dark") {
-          document.querySelector('meta[name="color-scheme"]').content = s;
+        var rawPrefs = localStorage.getItem("revisel3_ui_prefs_v1");
+        var prefs = rawPrefs ? JSON.parse(rawPrefs) : {};
+        var t = prefs && prefs.theme ? prefs.theme : localStorage.getItem("color-scheme");
+        var sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var resolvedTheme = t === "dark" ? "dark" : t === "light" ? "light" : t === "sepia" ? "sepia" : (sysDark ? "dark" : "light");
+        if (t === "dark") {
+          document.querySelector('meta[name="color-scheme"]').content = "dark";
+        } else if (t === "light" || t === "sepia") {
+          document.querySelector('meta[name="color-scheme"]').content = "light";
         }
+        document.documentElement.dataset.theme = resolvedTheme;
+        document.documentElement.dataset.font = prefs && prefs.fontFamily === "serif" ? "serif" : "sans";
+        document.documentElement.dataset.accent = (prefs && prefs.accentColor) ? prefs.accentColor : "indigo";
       } catch (e) {}
     </script>
     <title>Fiches de révisions L3 MDO - IAE de Valenciennes</title>

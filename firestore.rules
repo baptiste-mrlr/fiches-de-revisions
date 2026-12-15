@@ -47,6 +47,10 @@ rules_version = '2';
 //   - flashcardStatus: map (required, max 5000 entries) - Per-flashcard mastery status
 //   - profile: map (optional, max 15 entries) - Private student profile settings (firstName, lastName, avatarColor, avatarEmoji, photoDataUrl, parcours, tdGroup, entreprise, targetGrade, examDate, bio)
 //   - studyDates: list<string> (optional, max 400 items) - Study activity dates for streak tracking
+//   - favorites: map (optional, max 5 entries) - Bookmarked item IDs (fiches: max 300, flashcards: max 1500, qcm: max 1500)
+//   - preferences: map (optional, max 8 entries) - Synced UI preferences (theme, fontFamily, textScale, accentColor, dailyGoal)
+//   - examDatesByMatiere: map (optional, max 30 entries) - Per-subject exam date strings
+//   - lastSeenNewsAt: string (optional, max 64 chars) - ISO timestamp of last viewed news/changelog
 //   - updatedAt: string (required, max 64 chars) - ISO timestamp of last update
 //
 // Subcollection: users/{uid}/notes
@@ -191,13 +195,35 @@ service cloud.firestore {
         (!('bio' in p) || (p.bio is string && p.bio.size() <= 400));
     }
 
+    function isValidFavoritesMap(fav) {
+      return fav is map &&
+        fav.size() <= 5 &&
+        fav.keys().hasOnly(['fiches', 'flashcards', 'qcm']) &&
+        (!('fiches' in fav) || (fav.fiches is list && fav.fiches.size() <= 300)) &&
+        (!('flashcards' in fav) || (fav.flashcards is list && fav.flashcards.size() <= 1500)) &&
+        (!('qcm' in fav) || (fav.qcm is list && fav.qcm.size() <= 1500));
+    }
+
+    function isValidPreferencesMap(pref) {
+      return pref is map &&
+        pref.size() <= 8 &&
+        pref.keys().hasOnly(['theme', 'fontFamily', 'textScale', 'accentColor', 'dailyGoal']) &&
+        (!('theme' in pref) || (pref.theme is string && pref.theme in ['system', 'light', 'dark', 'sepia'])) &&
+        (!('fontFamily' in pref) || (pref.fontFamily is string && pref.fontFamily in ['sans', 'serif'])) &&
+        (!('textScale' in pref) || (pref.textScale is string && pref.textScale in ['sm', 'md', 'lg'])) &&
+        (!('accentColor' in pref) || (pref.accentColor is string && pref.accentColor in ['indigo', 'violet', 'emerald', 'amber', 'rose', 'sky'])) &&
+        (!('dailyGoal' in pref) || (pref.dailyGoal is number && pref.dailyGoal >= 1 && pref.dailyGoal <= 100));
+    }
+
     function isValidUserProgress(data) {
       return hasRequiredFields([
           'version', 'ficheStatus', 'qcmScores', 'flashcardStatus', 'updatedAt'
         ]) &&
         hasOnlyAllowedFields([
           'version', 'displayName', 'email', 'ficheStatus',
-          'qcmScores', 'flashcardStatus', 'profile', 'studyDates', 'updatedAt'
+          'qcmScores', 'flashcardStatus', 'profile', 'studyDates',
+          'favorites', 'preferences', 'examDatesByMatiere', 'lastSeenNewsAt',
+          'updatedAt'
         ]) &&
         data.version is int &&
         data.version == 1 &&
@@ -211,6 +237,10 @@ service cloud.firestore {
         data.flashcardStatus.size() <= 5000 &&
         (!('profile' in data) || isValidProfileMap(data.profile)) &&
         (!('studyDates' in data) || (data.studyDates is list && data.studyDates.size() <= 400)) &&
+        (!('favorites' in data) || isValidFavoritesMap(data.favorites)) &&
+        (!('preferences' in data) || isValidPreferencesMap(data.preferences)) &&
+        (!('examDatesByMatiere' in data) || (data.examDatesByMatiere is map && data.examDatesByMatiere.size() <= 30)) &&
+        (!('lastSeenNewsAt' in data) || (data.lastSeenNewsAt is string && data.lastSeenNewsAt.size() <= 64)) &&
         data.updatedAt is string &&
         data.updatedAt.size() <= 64;
     }

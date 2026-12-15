@@ -20,6 +20,7 @@ import {
   Highlighter,
   KeyRound,
   Layers,
+  LayoutDashboard,
   Lock,
   LogIn,
   LogOut,
@@ -1834,10 +1835,17 @@ export function ProfilePage({
                 Publie ou mets à jour des fiches en direct pour toute la promotion et gère les comptes habilités.
               </p>
               <div className="mt-4 flex flex-wrap gap-2.5">
+                <Link
+                  to="/admin"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-xs hover:bg-indigo-700"
+                >
+                  <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                  Ouvrir le tableau de bord Admin
+                </Link>
                 <button
                   type="button"
                   onClick={onOpenNewFiche}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-xs hover:bg-indigo-700"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-indigo-700 hover:bg-indigo-50 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-300"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Créer une nouvelle fiche

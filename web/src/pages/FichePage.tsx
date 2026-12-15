@@ -1,13 +1,18 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowUp,
   BookOpen,
   Calendar,
   CheckSquare,
   ChevronDown,
+  ChevronLeft,
+  ChevronsUpDown,
   Clock,
+  Eye,
+  EyeOff,
   Highlighter,
   Layers,
   ListTree,
@@ -16,6 +21,9 @@ import {
   NotebookPen,
   Pencil,
   Printer,
+  QrCode,
+  Share2,
+  Star,
   X,
 } from 'lucide-react';
 import type {
@@ -25,15 +33,21 @@ import type {
   FlashcardStatut,
   HighlightColor,
   QcmBestScore,
+  UserFavorites,
+  UserPreferences,
 } from '../types';
 import { useAuth } from '../lib/auth';
 import { getMatiereColors } from '../lib/palette';
 import { recordRecentFiche } from '../lib/recentFiche';
 import { useFicheNotes } from '../lib/personalNotes';
+import { splitMarkdownBySections } from '../lib/admonitions';
+import { saveUiPreferencesLocal, useUiPreferences } from '../lib/theme';
 import { InlineMarkdown, RichMarkdown } from '../components/RichMarkdown';
 import { FlashcardsDeck } from '../components/FlashcardsDeck';
 import { QuizRunner } from '../components/QuizRunner';
 import { PersonalNotesPanel } from '../components/PersonalNotesPanel';
+import { ShareQrModal } from '../components/ShareQrModal';
+import { triggerCelebration } from '../components/CelebrationToast';
 import type { EditorTab } from '../components/FicheEditorModal';
 
 interface FichePageProps {
@@ -48,12 +62,16 @@ interface FichePageProps {
   onEditFiche: (fiche: Fiche, initialTab?: EditorTab) => void;
   onOpenAuth: () => void;
   onRecordStudyActivity?: () => void;
+  favoriteFicheIds?: string[];
+  favoriteCardIds?: string[];
+  favoriteQuestionIds?: string[];
+  onToggleFavorite?: (kind: keyof UserFavorites, itemId: string) => void;
+  targetGrade?: number;
+  onUpdatePreferences?: (patch: Partial<UserPreferences>) => void;
 }
 
 type TabKey = 'cours' | 'flashcards' | 'qcm' | 'notes';
 type TextScale = 'sm' | 'md' | 'lg';
-
-const SCALE_STORAGE_KEY = 'revisel3_text_scale_v1';
 
 export function FichePage({
   index,
@@ -67,9 +85,17 @@ export function FichePage({
   onEditFiche,
   onOpenAuth,
   onRecordStudyActivity,
+  favoriteFicheIds = [],
+  favoriteCardIds = [],
+  favoriteQuestionIds = [],
+  onToggleFavorite,
+  targetGrade,
+  onUpdatePreferences,
 }: FichePageProps) {
   const { matiereSlug, ficheSlug } = useParams();
+  const [searchParams] = useSearchParams();
   const { user } = useAuth();
+  const uiPrefs = useUiPreferences();
   const matiere = index.matieres.find((m) => m.slug === matiereSlug);
   const fiche = index.fiches.find((f) => f.matiere === matiereSlug && f.slug === ficheSlug);
   const colors = getMatiereColors(matiere?.couleur ?? 'indigo');
@@ -77,20 +103,22 @@ export function FichePage({
   const [activeTab, setActiveTab] = useState<TabKey>('cours');
   const [activeHeadingId, setActiveHeadingId] = useState<string>('');
   const [readProgress, setReadProgress] = useState<number>(0);
-  const [textScale, setTextScale] = useState<TextScale>(() => {
-    try {
-      const saved = localStorage.getItem(SCALE_STORAGE_KEY);
-      return saved === 'sm' || saved === 'lg' ? saved : 'md';
-    } catch {
-      return 'md';
-    }
-  });
+  const textScale: TextScale = uiPrefs.textScale ?? 'md';
   const [zenMode, setZenMode] = useState(false);
+  const [recitationMode, setRecitationMode] = useState(false);
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
   const [mobileTocSheetOpen, setMobileTocSheetOpen] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [shareSectionId, setShareSectionId] = useState<string | null>(null);
   const [includeExtrasInPrint, setIncludeExtrasInPrint] = useState<boolean>(false);
   const [includeNotesInPrint, setIncludeNotesInPrint] = useState<boolean>(false);
   const [selectedExcerpt, setSelectedExcerpt] = useState<string>('');
   const [highlightSavedFeedback, setHighlightSavedFeedback] = useState(false);
+
+  const handleChangeTextScale = (nextScale: TextScale) => {
+    saveUiPreferencesLocal({ ...uiPrefs, textScale: nextScale });
+    onUpdatePreferences?.({ textScale: nextScale });
+  };
 
   const articleRef = useRef<HTMLElement | null>(null);
   const mobileTocRef = useRef<HTMLDetailsElement | null>(null);
@@ -119,10 +147,12 @@ export function FichePage({
   const recordActivityRef = useRef(onRecordStudyActivity);
   recordActivityRef.current = onRecordStudyActivity;
 
-  // Record last visited fiche + daily study activity + reset to Cours tab when changing fiche
+  // Record last visited fiche + daily study activity + reset view state when changing fiche
   useEffect(() => {
     setActiveTab('cours');
     setZenMode(false);
+    setRecitationMode(false);
+    setCollapsedSections({});
     setMobileTocSheetOpen(false);
     if (fiche) {
       recordRecentFiche(fiche);
@@ -133,14 +163,18 @@ export function FichePage({
     }
   }, [fiche?.id]);
 
-  // Persist reading font size preference
+  // Deep-link ?section=<headingId> support (unfold target & scroll smoothly)
+  const targetSectionParam = searchParams.get('section');
   useEffect(() => {
-    try {
-      localStorage.setItem(SCALE_STORAGE_KEY, textScale);
-    } catch {
-      // Ignore storage failures
-    }
-  }, [textScale]);
+    if (!fiche || !targetSectionParam) return;
+    setActiveTab('cours');
+    setCollapsedSections((prev) => ({ ...prev, [targetSectionParam]: false }));
+    const timer = window.setTimeout(() => {
+      document.getElementById(targetSectionParam)?.scrollIntoView({ behavior: 'smooth' });
+      setActiveHeadingId(targetSectionParam);
+    }, 140);
+    return () => window.clearTimeout(timer);
+  }, [fiche?.id, targetSectionParam]);
 
   // Escape exits Zen mode or mobile TOC sheet
   useEffect(() => {
@@ -250,6 +284,23 @@ export function FichePage({
     tabRefs.current[activeTab]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [activeTab]);
 
+  const parsedBody = useMemo(
+    () => (fiche ? splitMarkdownBySections(fiche.body) : { intro: '', sections: [] }),
+    [fiche?.body],
+  );
+
+  const { prevFiche, nextFiche } = useMemo(() => {
+    if (!fiche) return { prevFiche: null, nextFiche: null };
+    const sameMatiere = index.fiches.filter((f) => f.matiere === fiche.matiere);
+    const pool = sameMatiere.length > 1 ? sameMatiere : index.fiches;
+    const pos = pool.findIndex((f) => f.id === fiche.id);
+    if (pos === -1) return { prevFiche: null, nextFiche: null };
+    return {
+      prevFiche: pos > 0 ? pool[pos - 1] : null,
+      nextFiche: pos < pool.length - 1 ? pool[pos + 1] : null,
+    };
+  }, [fiche, index.fiches]);
+
   if (!matiere || !fiche) {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
@@ -263,7 +314,24 @@ export function FichePage({
   }
 
   const currentStatus = getFicheStatus(fiche.id);
+  const isFicheFavorite = favoriteFicheIds.includes(fiche.id);
   const notesCount = note.highlights.length + (note.content.trim() ? 1 : 0);
+  const remainingMinutes = Math.max(
+    1,
+    Math.round(fiche.duree_lecture * (1 - readProgress / 100)),
+  );
+  const allSectionsCollapsed =
+    parsedBody.sections.length > 0 &&
+    parsedBody.sections.every((s) => Boolean(collapsedSections[s.id]));
+
+  const toggleAllSections = () => {
+    const nextState: Record<string, boolean> = {};
+    const targetVal = !allSectionsCollapsed;
+    for (const sec of parsedBody.sections) {
+      nextState[sec.id] = targetVal;
+    }
+    setCollapsedSections(nextState);
+  };
 
   const selectTab = (key: TabKey) => {
     setActiveTab(key);
@@ -284,10 +352,23 @@ export function FichePage({
   const jumpToHeading = (id: string) => {
     setActiveHeadingId(id);
     setMobileTocSheetOpen(false);
+    setCollapsedSections((prev) => ({ ...prev, [id]: false }));
     if (mobileTocRef.current) {
       mobileTocRef.current.open = false;
     }
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+    window.setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+    }, 30);
+  };
+
+  const handleStatusChange = (nextStatus: FicheStatutRevision) => {
+    setFicheStatus(fiche.id, nextStatus);
+    if (nextStatus === 'maitrisee') {
+      triggerCelebration({
+        title: 'Fiche maîtrisée !',
+        subtitle: `${fiche.titre} ajoutée à tes acquis.`,
+      });
+    }
   };
 
   return (
@@ -326,7 +407,32 @@ export function FichePage({
                 {matiere.nomCourt}
               </Link>
 
-              <div className="flex items-center gap-2 sm:hidden">
+              <div className="flex items-center gap-1.5 sm:hidden">
+                {onToggleFavorite ? (
+                  <button
+                    type="button"
+                    onClick={() => onToggleFavorite('fiches', fiche.id)}
+                    aria-label={isFicheFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+                    className={`inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl border text-xs font-semibold shadow-xs ${
+                      isFicheFavorite
+                        ? 'border-amber-300 bg-amber-50 text-amber-500 dark:border-amber-800 dark:bg-amber-950/60'
+                        : 'border-slate-200 bg-white text-slate-500 dark:border-slate-700 dark:bg-slate-900'
+                    }`}
+                  >
+                    <Star className={`h-4 w-4 ${isFicheFavorite ? 'fill-current' : ''}`} aria-hidden="true" />
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShareSectionId(null);
+                    setShareModalOpen(true);
+                  }}
+                  aria-label="Partager et QR Code"
+                  className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <QrCode className="h-4 w-4" aria-hidden="true" />
+                </button>
                 {isAdmin ? (
                   <button
                     type="button"
@@ -335,13 +441,13 @@ export function FichePage({
                     style={{ backgroundColor: colors.hex }}
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                    Modifier
+                    Éditer
                   </button>
                 ) : null}
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                 >
                   <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                   PDF
@@ -368,6 +474,31 @@ export function FichePage({
                 />
                 Inclure mes notes
               </label>
+              {onToggleFavorite ? (
+                <button
+                  type="button"
+                  onClick={() => onToggleFavorite('fiches', fiche.id)}
+                  className={`hidden sm:inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold shadow-xs transition ${
+                    isFicheFavorite
+                      ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                  }`}
+                >
+                  <Star className={`h-3.5 w-3.5 ${isFicheFavorite ? 'fill-amber-500 text-amber-500' : ''}`} aria-hidden="true" />
+                  {isFicheFavorite ? 'Favori' : 'Épingler'}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  setShareSectionId(null);
+                  setShareModalOpen(true);
+                }}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <QrCode className="h-3.5 w-3.5 text-indigo-500" aria-hidden="true" />
+                Partager / QR
+              </button>
               {isAdmin ? (
                 <button
                   type="button"
@@ -432,7 +563,7 @@ export function FichePage({
                 <select
                   id="fiche-statut-select"
                   value={currentStatus}
-                  onChange={(e) => setFicheStatus(fiche.id, e.target.value as FicheStatutRevision)}
+                  onChange={(e) => handleStatusChange(e.target.value as FicheStatutRevision)}
                   className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 shadow-2xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 >
                   <option value="a_voir">À voir</option>
@@ -536,9 +667,9 @@ export function FichePage({
       >
         <div className={zenMode ? 'mx-auto max-w-3xl' : 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px]'}>
           <div className="min-w-0 space-y-4">
-            {/* Barre de confort de lecture : Taille texte A-/A/A+ + Mode Zen */}
+            {/* Barre de confort de lecture : Taille texte, Récitation, Repliage, Mode Zen */}
             <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   Taille :
                 </span>
@@ -552,9 +683,9 @@ export function FichePage({
                   <button
                     key={opt.key}
                     type="button"
-                    onClick={() => setTextScale(opt.key)}
+                    onClick={() => handleChangeTextScale(opt.key)}
                     aria-pressed={textScale === opt.key}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                    className={`rounded-lg px-2 py-1 text-xs font-bold transition ${
                       textScale === opt.key
                         ? `${colors.softBg}`
                         : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
@@ -563,11 +694,43 @@ export function FichePage({
                     {opt.label}
                   </button>
                 ))}
+
+                <button
+                  type="button"
+                  onClick={() => setRecitationMode((r) => !r)}
+                  aria-pressed={recitationMode}
+                  title="Floute temporairement les définitions et formules pour te tester en lisant"
+                  className={`ml-1 inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                    recitationMode
+                      ? 'border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                  }`}
+                >
+                  {recitationMode ? (
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>Récitation</span>
+                </button>
+
+                {parsedBody.sections.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={toggleAllSections}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    <ChevronsUpDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{allSectionsCollapsed ? 'Tout déplier' : 'Tout replier'}</span>
+                  </button>
+                ) : null}
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="hidden sm:inline text-[11px] font-medium text-slate-400">
-                  {readProgress} % lu
+                <span className="hidden sm:inline text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  {readProgress >= 95
+                    ? '100 % · Lecture terminée ✓'
+                    : `${readProgress} % · ~${remainingMinutes} min restantes`}
                 </span>
                 <button
                   type="button"
@@ -581,12 +744,12 @@ export function FichePage({
                   {zenMode ? (
                     <>
                       <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Quitter le mode Zen
+                      Quitter Zen
                     </>
                   ) : (
                     <>
                       <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Mode lecture Zen
+                      Mode Zen
                     </>
                   )}
                 </button>
@@ -672,12 +835,122 @@ export function FichePage({
               ref={articleRef}
               className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-8 dark:border-slate-800 dark:bg-slate-900 print:border-0 print:p-0 print:shadow-none"
             >
-              <RichMarkdown
-                markdown={fiche.body}
-                highlights={note.highlights}
-                textScale={textScale}
-              />
+              {parsedBody.sections.length === 0 ? (
+                <RichMarkdown
+                  markdown={fiche.body}
+                  highlights={note.highlights}
+                  textScale={textScale}
+                  recitationMode={recitationMode}
+                />
+              ) : (
+                <div className="space-y-6">
+                  {parsedBody.intro ? (
+                    <RichMarkdown
+                      markdown={parsedBody.intro}
+                      highlights={note.highlights}
+                      textScale={textScale}
+                      recitationMode={recitationMode}
+                    />
+                  ) : null}
+
+                  {parsedBody.sections.map((sec) => {
+                    const isCollapsed = Boolean(collapsedSections[sec.id]);
+                    return (
+                      <section key={sec.id} className="border-b border-slate-100 pb-4 last:border-b-0 last:pb-0 dark:border-slate-800/80">
+                        <div className="group flex items-center justify-between gap-2 border-b border-slate-200 pb-2 dark:border-slate-800">
+                          <button
+                            type="button"
+                            id={sec.id}
+                            aria-expanded={!isCollapsed}
+                            onClick={() =>
+                              setCollapsedSections((prev) => ({
+                                ...prev,
+                                [sec.id]: !prev[sec.id],
+                              }))
+                            }
+                            className="scroll-mt-24 flex min-w-0 flex-1 items-center gap-2 text-left text-lg sm:text-xl font-bold tracking-tight text-slate-900 hover:text-indigo-700 dark:text-slate-50 dark:hover:text-indigo-300"
+                          >
+                            <ChevronDown
+                              className={`h-5 w-5 shrink-0 text-slate-400 transition-transform duration-200 no-print ${
+                                isCollapsed ? '-rotate-90' : ''
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span className="min-w-0">{sec.title}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShareSectionId(sec.id);
+                              setShareModalOpen(true);
+                            }}
+                            title="Partager un lien direct / QR Code vers ce chapitre"
+                            aria-label={`Partager le chapitre ${sec.title}`}
+                            className="no-print inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 opacity-80 transition hover:bg-slate-100 hover:text-indigo-600 sm:opacity-0 sm:group-hover:opacity-100 dark:hover:bg-slate-800"
+                          >
+                            <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+
+                        <div className={isCollapsed ? 'hidden print-force-open pt-3' : 'pt-3'}>
+                          <RichMarkdown
+                            markdown={sec.markdown}
+                            highlights={note.highlights}
+                            textScale={textScale}
+                            recitationMode={recitationMode}
+                          />
+                        </div>
+                      </section>
+                    );
+                  })}
+                </div>
+              )}
             </article>
+
+            {/* Navigation Fiche précédente / Fiche suivante */}
+            {!zenMode && (prevFiche || nextFiche) ? (
+              <nav
+                aria-label="Navigation entre fiches"
+                className="no-print grid grid-cols-1 gap-3 sm:grid-cols-2"
+              >
+                {prevFiche ? (
+                  <Link
+                    to={`/matiere/${prevFiche.matiere}/${prevFiche.slug}`}
+                    className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-700"
+                  >
+                    <ChevronLeft className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-indigo-500" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold tracking-wide text-slate-400 uppercase">
+                        Fiche précédente
+                      </p>
+                      <p className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
+                        {prevFiche.titre}
+                      </p>
+                    </div>
+                  </Link>
+                ) : (
+                  <div className="hidden sm:block" />
+                )}
+
+                {nextFiche ? (
+                  <Link
+                    to={`/matiere/${nextFiche.matiere}/${nextFiche.slug}`}
+                    className="group flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-right transition hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-700"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-bold tracking-wide text-slate-400 uppercase">
+                        Fiche suivante
+                      </p>
+                      <p className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
+                        {nextFiche.titre}
+                      </p>
+                    </div>
+                    <ArrowRight className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-indigo-500" aria-hidden="true" />
+                  </Link>
+                ) : null}
+              </nav>
+            ) : null}
           </div>
 
           {/* Sommaire interactif latéral sur PC */}
@@ -831,6 +1104,10 @@ export function FichePage({
             cards={fiche.flashcards}
             flashcardStatus={flashcardStatus}
             onSetStatus={setFlashcardStatus}
+            favoriteCardIds={favoriteCardIds}
+            onToggleFavoriteCard={
+              onToggleFavorite ? (cardId) => onToggleFavorite('flashcards', cardId) : undefined
+            }
           />
         </div>
       </div>
@@ -863,7 +1140,20 @@ export function FichePage({
             ficheId={fiche.id}
             questions={fiche.qcm}
             bestScore={qcmScores[fiche.id]}
-            onComplete={(score, total) => onRecordQcmScore(fiche.id, score, total)}
+            onComplete={(score, total) => {
+              onRecordQcmScore(fiche.id, score, total);
+              const goal20 = targetGrade ?? 14;
+              if (total > 0 && (score / total) * 20 >= goal20) {
+                triggerCelebration({
+                  title: `Bravo ! ${((score / total) * 20).toFixed(1)} / 20`,
+                  subtitle: `Objectif atteint sur « ${fiche.titre} » !`,
+                });
+              }
+            }}
+            favoriteQuestionIds={favoriteQuestionIds}
+            onToggleFavoriteQuestion={
+              onToggleFavorite ? (qId) => onToggleFavorite('qcm', qId) : undefined
+            }
           />
         </div>
       </div>
@@ -964,6 +1254,14 @@ export function FichePage({
           ) : null}
         </section>
       ) : null}
+
+      <ShareQrModal
+        open={shareModalOpen}
+        onClose={() => setShareModalOpen(false)}
+        fiche={fiche}
+        matiereNom={matiere.nom}
+        initialSectionId={shareSectionId}
+      />
     </div>
   );
 }

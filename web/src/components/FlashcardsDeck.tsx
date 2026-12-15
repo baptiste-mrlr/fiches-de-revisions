@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, ChevronLeft, ChevronRight, RotateCcw, Shuffle } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, RotateCcw, Shuffle, Star } from 'lucide-react';
 import type { Flashcard, FlashcardStatut } from '../types';
 import { InlineMarkdown } from './RichMarkdown';
 
@@ -7,12 +7,20 @@ interface FlashcardsDeckProps {
   cards: Flashcard[];
   flashcardStatus: Record<string, FlashcardStatut>;
   onSetStatus: (cardId: string, status: FlashcardStatut) => void;
+  favoriteCardIds?: string[];
+  onToggleFavoriteCard?: (cardId: string) => void;
 }
 
 const SWIPE_THRESHOLD = 85;
 
-export function FlashcardsDeck({ cards, flashcardStatus, onSetStatus }: FlashcardsDeckProps) {
-  const [filterMode, setFilterMode] = useState<'all' | 'review'>('all');
+export function FlashcardsDeck({
+  cards,
+  flashcardStatus,
+  onSetStatus,
+  favoriteCardIds = [],
+  onToggleFavoriteCard,
+}: FlashcardsDeckProps) {
+  const [filterMode, setFilterMode] = useState<'all' | 'review' | 'favorites'>('all');
   const [selectedTag, setSelectedTag] = useState<string>('ALL');
   const [shuffledOrder, setShuffledOrder] = useState<string[] | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -25,9 +33,16 @@ export function FlashcardsDeck({ cards, flashcardStatus, onSetStatus }: Flashcar
 
   const tags = useMemo(() => [...new Set(cards.map((c) => c.tag))], [cards]);
 
+  const favoriteSet = useMemo(() => new Set(favoriteCardIds), [favoriteCardIds]);
+  const favoriteInDeckCount = useMemo(
+    () => cards.filter((c) => favoriteSet.has(c.id)).length,
+    [cards, favoriteSet],
+  );
+
   const filteredCards = useMemo(() => {
     let list = cards.filter((c) => {
       if (filterMode === 'review' && flashcardStatus[c.id] === 'maitrise') return false;
+      if (filterMode === 'favorites' && !favoriteSet.has(c.id)) return false;
       if (selectedTag !== 'ALL' && c.tag !== selectedTag) return false;
       return true;
     });
@@ -171,6 +186,24 @@ export function FlashcardsDeck({ cards, flashcardStatus, onSetStatus }: Flashcar
           >
             À revoir ({cards.length - masteredCount})
           </button>
+          {onToggleFavoriteCard ? (
+            <button
+              type="button"
+              onClick={() => {
+                setFilterMode('favorites');
+                setCurrentIndex(0);
+                setFlipped(false);
+              }}
+              className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                filterMode === 'favorites'
+                  ? 'bg-amber-500 text-amber-950'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
+              <Star className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+              Favoris ({favoriteInDeckCount})
+            </button>
+          ) : null}
           <select
             aria-label="Filtrer par catégorie de carte"
             value={selectedTag}
@@ -253,6 +286,29 @@ export function FlashcardsDeck({ cards, flashcardStatus, onSetStatus }: Flashcar
               </div>
             ) : null}
 
+            {onToggleFavoriteCard ? (
+              <button
+                type="button"
+                onClick={() => onToggleFavoriteCard(currentCard.id)}
+                aria-label={
+                  favoriteSet.has(currentCard.id)
+                    ? 'Retirer cette flashcard des favoris'
+                    : 'Ajouter cette flashcard aux favoris'
+                }
+                title={favoriteSet.has(currentCard.id) ? 'Retirer des favoris' : 'Épingler en favori'}
+                className={`absolute top-4 right-4 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border transition ${
+                  favoriteSet.has(currentCard.id)
+                    ? 'border-amber-300 bg-amber-50 text-amber-500 dark:border-amber-800 dark:bg-amber-950/60'
+                    : 'border-slate-200 bg-white/90 text-slate-400 hover:text-amber-500 dark:border-slate-700 dark:bg-slate-800/90'
+                }`}
+              >
+                <Star
+                  className={`h-4 w-4 ${favoriteSet.has(currentCard.id) ? 'fill-current' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+            ) : null}
+
             <button
               type="button"
               onClick={() => {
@@ -269,7 +325,7 @@ export function FlashcardsDeck({ cards, flashcardStatus, onSetStatus }: Flashcar
               <div className={`flip-card-inner ${flipped ? 'is-flipped' : ''}`}>
                 {/* Face Recto */}
                 <div className="flip-card-face flex min-h-[265px] w-full flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
-                  <div className="flex w-full items-center justify-between gap-2">
+                  <div className="flex w-full items-center justify-between gap-2 pr-10">
                     <span className="rounded-md bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
                       {currentCard.tag}
                     </span>
@@ -297,7 +353,7 @@ export function FlashcardsDeck({ cards, flashcardStatus, onSetStatus }: Flashcar
 
                 {/* Face Verso */}
                 <div className="flip-card-face flip-card-back flex min-h-[265px] w-full flex-col justify-between rounded-2xl border-2 border-indigo-200 bg-gradient-to-br from-indigo-50/80 via-white to-white p-5 shadow-sm sm:p-8 dark:border-indigo-900/70 dark:from-indigo-950/40 dark:via-slate-900 dark:to-slate-900">
-                  <div className="flex w-full items-center justify-between gap-2">
+                  <div className="flex w-full items-center justify-between gap-2 pr-10">
                     <span className="rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
                       Réponse · {currentCard.tag}
                     </span>

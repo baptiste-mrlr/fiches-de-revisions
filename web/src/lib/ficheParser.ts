@@ -117,3 +117,108 @@ export function exportFicheToMarkdown(fiche: Fiche): string {
   const yamlText = YAML.stringify(frontmatter, { lineWidth: 0 }).trim();
   return `---\n${yamlText}\n---\n\n${fiche.body.trim()}\n`;
 }
+
+export function parseMarkdownToFicheDraft(
+  rawMarkdown: string,
+  fallbackMatiereSlug = 'financement-investissement',
+): Fiche {
+  const normalized = rawMarkdown.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  const fmMatch = normalized.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+
+  let meta: Record<string, unknown> = {};
+  let body = normalized.trim();
+
+  if (fmMatch) {
+    try {
+      const parsed = YAML.parse(fmMatch[1]);
+      if (parsed && typeof parsed === 'object') {
+        meta = parsed as Record<string, unknown>;
+      }
+    } catch {
+      throw new Error('Le frontmatter YAML de ce fichier .md contient une erreur de syntaxe.');
+    }
+    body = fmMatch[2].trim();
+  }
+
+  const rawTitle =
+    typeof meta.titre === 'string' && meta.titre.trim()
+      ? meta.titre.trim()
+      : body.match(/^#\s+(.+)$/m)?.[1]?.trim() || 'Fiche importée';
+
+  const matiere =
+    typeof meta.matiere === 'string' && meta.matiere.trim()
+      ? meta.matiere.trim()
+      : fallbackMatiereSlug;
+
+  const rawSlug =
+    typeof meta.id === 'string' && meta.id.includes('-')
+      ? slugifyHeading(meta.id)
+      : slugifyHeading(rawTitle) || `fiche-${Date.now()}`;
+
+  const slug = slugifyHeading(rawTitle) || rawSlug;
+  const id = typeof meta.id === 'string' && meta.id.trim() ? meta.id.trim() : `${matiere}-${slug}`;
+
+  const flashcards: Flashcard[] = Array.isArray(meta.flashcards)
+    ? meta.flashcards
+        .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+        .map((c, idx) => ({
+          id: `${id}-fc-${idx + 1}`,
+          recto: typeof c.recto === 'string' ? c.recto : '',
+          verso: typeof c.verso === 'string' ? c.verso : '',
+          tag: typeof c.tag === 'string' && c.tag.trim() ? c.tag.trim() : 'Notion',
+        }))
+        .filter((c) => c.recto.trim() || c.verso.trim())
+    : [];
+
+  const qcm: QcmQuestion[] = Array.isArray(meta.qcm)
+    ? meta.qcm
+        .filter((q): q is Record<string, unknown> => Boolean(q && typeof q === 'object'))
+        .map((q, idx) => ({
+          id: `${id}-q-${idx + 1}`,
+          question: typeof q.question === 'string' ? q.question : '',
+          options: Array.isArray(q.options)
+            ? q.options.map((o) => String(o ?? '')).slice(0, 6)
+            : ['', '', '', ''],
+          reponse_index: Number(q.reponse_index) || 0,
+          explication: typeof q.explication === 'string' ? q.explication : '',
+        }))
+        .filter((q) => q.question.trim())
+    : [];
+
+  const mots_cles = Array.isArray(meta.mots_cles)
+    ? meta.mots_cles.map((k) => String(k).trim()).filter(Boolean)
+    : [];
+
+  const { headings, auteurs } = extractHeadingsAndAuthors(body);
+  const searchText = buildPlainSearchText({
+    titre: rawTitle,
+    chapitre: typeof meta.chapitre === 'string' ? meta.chapitre : 'Chapitre',
+    mots_cles,
+    body,
+    flashcards,
+    qcm,
+  });
+
+  return {
+    id,
+    slug,
+    sourcePath: `content/fiches/${matiere}/${slug}.md`,
+    titre: rawTitle,
+    matiere,
+    chapitre: typeof meta.chapitre === 'string' && meta.chapitre.trim() ? meta.chapitre.trim() : 'Chapitre 1',
+    date_maj:
+      typeof meta.date_maj === 'string' && meta.date_maj.trim()
+        ? meta.date_maj.trim()
+        : new Date().toISOString().slice(0, 10),
+    duree_lecture: Math.max(1, Number(meta.duree_lecture) || 10),
+    mots_cles,
+    statut: meta.statut === 'brouillon' ? 'brouillon' : 'publie',
+    auteurs,
+    headings,
+    flashcards,
+    qcm,
+    body,
+    searchText,
+    isCustom: true,
+  };
+}

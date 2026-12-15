@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import mermaid from 'mermaid';
-import { Maximize2, X } from 'lucide-react';
+import { Maximize2, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useResolvedColorScheme } from '../lib/theme';
 
 interface MermaidDiagramProps {
@@ -14,6 +14,7 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
   const [svg, setSvg] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [zoomPct, setZoomPct] = useState(100);
 
   useEffect(() => {
     let cancelled = false;
@@ -95,7 +96,7 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
 
       {expanded && svg ? (
         <div
-          className="no-print fixed inset-0 z-50 flex flex-col bg-slate-950/85 p-3 sm:p-6 backdrop-blur-xs"
+          className="no-print fixed inset-0 z-[75] flex flex-col bg-slate-950/85 p-3 sm:p-6 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
           aria-label="Vue agrandie du schéma"
@@ -103,22 +104,51 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
             if (e.target === e.currentTarget) setExpanded(false);
           }}
         >
-          <div className="mb-3 flex items-center justify-between text-white">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-white">
             <span className="text-xs font-semibold sm:text-sm">
-              Schéma agrandi — fais glisser horizontalement pour explorer
+              Schéma agrandi — fais glisser pour explorer
             </span>
-            <button
-              type="button"
-              onClick={() => setExpanded(false)}
-              aria-label="Fermer la vue agrandie"
-              className="rounded-xl bg-white/15 p-2 text-white hover:bg-white/25"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setZoomPct((z) => Math.max(50, z - 25))}
+                aria-label="Dézoomer"
+                className="rounded-lg bg-white/15 p-1.5 text-white hover:bg-white/25"
+              >
+                <ZoomOut className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoomPct(100)}
+                className="rounded-lg bg-white/15 px-2.5 py-1 text-xs font-bold text-white hover:bg-white/25"
+              >
+                {zoomPct}%
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoomPct((z) => Math.min(250, z + 25))}
+                aria-label="Zoomer"
+                className="rounded-lg bg-white/15 p-1.5 text-white hover:bg-white/25"
+              >
+                <ZoomIn className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setExpanded(false)}
+                aria-label="Fermer la vue agrandie"
+                className="ml-1 rounded-xl bg-white/15 p-2 text-white hover:bg-white/25"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
           <div className="flex-1 overflow-auto rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
             <div
-              className="min-w-max [&>svg]:h-auto [&>svg]:min-w-[680px]"
+              className="origin-top-left transition-transform duration-150 [&>svg]:h-auto [&>svg]:min-w-[680px]"
+              style={{
+                width: `${zoomPct}%`,
+                minWidth: `${Math.round((680 * zoomPct) / 100)}px`,
+              }}
               dangerouslySetInnerHTML={{ __html: svg }}
             />
           </div>

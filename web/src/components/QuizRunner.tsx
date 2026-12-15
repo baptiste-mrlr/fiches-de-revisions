@@ -7,6 +7,7 @@ import {
   Focus,
   ListChecks,
   RotateCcw,
+  Star,
   XCircle,
 } from 'lucide-react';
 import type { QcmBestScore, QcmQuestion } from '../types';
@@ -18,12 +19,21 @@ interface QuizRunnerProps {
   questions: QcmQuestion[];
   bestScore?: QcmBestScore;
   onComplete: (score: number, total: number) => void;
+  favoriteQuestionIds?: string[];
+  onToggleFavoriteQuestion?: (questionId: string) => void;
 }
 
 type QuizDisplayMode = 'focus' | 'list';
 const QUIZ_MODE_KEY = 'revisel3_quiz_mode_v1';
 
-export function QuizRunner({ ficheId, questions, bestScore, onComplete }: QuizRunnerProps) {
+export function QuizRunner({
+  ficheId,
+  questions,
+  bestScore,
+  onComplete,
+  favoriteQuestionIds = [],
+  onToggleFavoriteQuestion,
+}: QuizRunnerProps) {
   const [displayMode, setDisplayMode] = useState<QuizDisplayMode>(() => {
     try {
       return localStorage.getItem(QUIZ_MODE_KEY) === 'list' ? 'list' : 'focus';
@@ -43,6 +53,12 @@ export function QuizRunner({ ficheId, questions, bestScore, onComplete }: QuizRu
       // Ignore storage failures
     }
   }, [displayMode]);
+
+  const favoriteSet = useMemo(() => new Set(favoriteQuestionIds), [favoriteQuestionIds]);
+  const favoriteInQuizIds = useMemo(
+    () => questions.filter((q) => favoriteSet.has(q.id)).map((q) => q.id),
+    [questions, favoriteSet],
+  );
 
   const activeQuestions = useMemo(() => {
     if (!subsetIds) return questions;
@@ -139,6 +155,14 @@ export function QuizRunner({ ficheId, questions, bestScore, onComplete }: QuizRu
     setFocusIdx(0);
   };
 
+  const handlePracticeFavorites = () => {
+    if (favoriteInQuizIds.length === 0) return;
+    setSubsetIds(favoriteInQuizIds);
+    setAnswers({});
+    setRecordedRun(false);
+    setFocusIdx(0);
+  };
+
   const pct = activeQuestions.length > 0 ? Math.round((correctCount / activeQuestions.length) * 100) : 0;
   const grade20 = activeQuestions.length > 0 ? ((correctCount / activeQuestions.length) * 20).toFixed(1) : '0.0';
 
@@ -152,13 +176,34 @@ export function QuizRunner({ ficheId, questions, bestScore, onComplete }: QuizRu
         key={q.id}
         className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
       >
-        <div className="mb-3 flex items-start gap-2.5">
-          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-            {qIdx + 1}
-          </span>
-          <div className="text-sm font-semibold leading-relaxed text-slate-900 sm:text-base dark:text-slate-100">
-            <InlineMarkdown content={q.question} />
+        <div className="mb-3 flex items-start justify-between gap-2.5">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+              {qIdx + 1}
+            </span>
+            <div className="text-sm font-semibold leading-relaxed text-slate-900 sm:text-base dark:text-slate-100">
+              <InlineMarkdown content={q.question} />
+            </div>
           </div>
+          {onToggleFavoriteQuestion ? (
+            <button
+              type="button"
+              onClick={() => onToggleFavoriteQuestion(q.id)}
+              aria-label={
+                favoriteSet.has(q.id)
+                  ? 'Retirer cette question des favoris'
+                  : 'Épingler cette question en favori'
+              }
+              title={favoriteSet.has(q.id) ? 'Retirer des favoris' : 'Épingler cette question'}
+              className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition ${
+                favoriteSet.has(q.id)
+                  ? 'border-amber-300 bg-amber-50 text-amber-500 dark:border-amber-800 dark:bg-amber-950/60'
+                  : 'border-slate-200 bg-slate-50 text-slate-400 hover:text-amber-500 dark:border-slate-700 dark:bg-slate-800'
+              }`}
+            >
+              <Star className={`h-4 w-4 ${favoriteSet.has(q.id) ? 'fill-current' : ''}`} aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
 
         <div className="space-y-2 pl-0 sm:pl-8">
@@ -269,6 +314,16 @@ export function QuizRunner({ ficheId, questions, bestScore, onComplete }: QuizRu
               <Award className="h-3.5 w-3.5" aria-hidden="true" />
               Record : {bestScore.bestScore}/{bestScore.total}
             </span>
+          ) : null}
+          {onToggleFavoriteQuestion && favoriteInQuizIds.length > 0 ? (
+            <button
+              type="button"
+              onClick={handlePracticeFavorites}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
+            >
+              <Star className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+              Favoris ({favoriteInQuizIds.length})
+            </button>
           ) : null}
           <button
             type="button"

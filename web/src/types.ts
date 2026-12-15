@@ -67,6 +67,7 @@ export interface Fiche {
   qcm: QcmQuestion[];
   body: string;
   searchText: string;
+  updatedAt?: string;
   isCustom?: boolean;
   isOverridden?: boolean;
 }
@@ -138,6 +139,25 @@ export interface UserProfileInfo {
   bio?: string;
 }
 
+export type ThemePreference = 'system' | 'light' | 'dark' | 'sepia';
+export type ReadingFontPreference = 'sans' | 'serif';
+export type TextScalePreference = 'sm' | 'md' | 'lg';
+export type AccentColorPreference = 'indigo' | 'violet' | 'emerald' | 'amber' | 'rose' | 'sky';
+
+export interface UserPreferences {
+  theme?: ThemePreference;
+  fontFamily?: ReadingFontPreference;
+  textScale?: TextScalePreference;
+  accentColor?: AccentColorPreference;
+  dailyGoal?: number;
+}
+
+export interface UserFavorites {
+  fiches: string[];
+  flashcards: string[];
+  qcm: string[];
+}
+
 export interface UserProgress {
   version: 1;
   ficheStatus: Record<string, FicheStatutRevision>;
@@ -145,5 +165,9 @@ export interface UserProgress {
   flashcardStatus: Record<string, FlashcardStatut>;
   profile?: UserProfileInfo;
   studyDates?: string[];
+  favorites?: UserFavorites;
+  preferences?: UserPreferences;
+  examDatesByMatiere?: Record<string, string>;
+  lastSeenNewsAt?: string;
   updatedAt: string;
 }

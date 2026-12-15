@@ -9,8 +9,12 @@ import {
   Calculator,
   Check,
   Copy,
+  Eye,
+  EyeOff,
   Landmark,
   Lightbulb,
+  Maximize2,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import type { PersonalHighlight } from '../types';
@@ -107,6 +111,141 @@ function CopyAdmonitionButton({ title, content }: { title: string; content: stri
   );
 }
 
+function ZoomableTable({ children }: { children: ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
+  const [scale, setScale] = useState<'85%' | '100%' | '125%' | '150%'>('100%');
+
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExpanded(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [expanded]);
+
+  return (
+    <>
+      <div className="relative my-5">
+        <div className="no-print mb-1.5 flex justify-end">
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            aria-label="Agrandir le tableau en plein écran"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 shadow-2xs transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            <Maximize2 className="h-3 w-3" aria-hidden="true" />
+            <span>Agrandir le tableau</span>
+          </button>
+        </div>
+        <div tabIndex={0} role="region" aria-label="Tableau du cours" className="table-wrapper !my-0">
+          <table className="min-w-full text-left">{children}</table>
+        </div>
+      </div>
+
+      {expanded ? (
+        <div
+          className="no-print fixed inset-0 z-[75] flex flex-col bg-slate-950/85 p-3 sm:p-6 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Vue agrandie du tableau"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setExpanded(false);
+          }}
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-white">
+            <span className="text-xs font-semibold sm:text-sm">
+              Tableau agrandi — défilement libre
+            </span>
+            <div className="flex items-center gap-1.5">
+              {(['85%', '100%', '125%', '150%'] as const).map((pct) => (
+                <button
+                  key={pct}
+                  type="button"
+                  onClick={() => setScale(pct)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                    scale === pct ? 'bg-indigo-600 text-white' : 'bg-white/15 text-white hover:bg-white/25'
+                  }`}
+                >
+                  {pct}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setExpanded(false)}
+                aria-label="Fermer le tableau agrandi"
+                className="ml-1 rounded-xl bg-white/15 p-2 text-white hover:bg-white/25"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-auto rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+            <div className="table-wrapper !my-0 !border-0" style={{ fontSize: scale }}>
+              <table className="min-w-full text-left">{children}</table>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function RecitationCardBody({
+  active,
+  children,
+}: {
+  active: boolean;
+  children: ReactNode;
+}) {
+  const [revealed, setRevealed] = useState(false);
+
+  useEffect(() => {
+    setRevealed(false);
+  }, [active]);
+
+  if (!active) {
+    return <>{children}</>;
+  }
+
+  return (
+    <div className="relative">
+      <div
+        className={`transition duration-200 ${
+          revealed ? '' : 'recitation-blur blur-[6px] select-none pointer-events-none'
+        }`}
+      >
+        {children}
+      </div>
+
+      {!revealed ? (
+        <div className="recitation-overlay no-print absolute inset-0 flex items-center justify-center rounded-lg bg-white/35 dark:bg-slate-950/35">
+          <button
+            type="button"
+            onClick={() => setRevealed(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white shadow-md transition hover:bg-slate-800 dark:bg-white dark:text-slate-900"
+          >
+            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+            Cliquer pour révéler
+          </button>
+        </div>
+      ) : (
+        <div className="no-print mt-2 flex justify-end">
+          <button
+            type="button"
+            onClick={() => setRevealed(false)}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white/80 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+          >
+            <EyeOff className="h-3 w-3" aria-hidden="true" />
+            Masquer à nouveau
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function extractPlainText(node: ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') {
     return String(node);
@@ -170,11 +309,7 @@ function createMarkdownComponents(headingCounts: Map<string, number>): Component
         {children}
       </blockquote>
     ),
-    table: ({ children }) => (
-      <div tabIndex={0} role="region" aria-label="Tableau du cours" className="table-wrapper">
-        <table className="min-w-full text-left">{children}</table>
-      </div>
-    ),
+    table: ({ children }) => <ZoomableTable>{children}</ZoomableTable>,
     thead: ({ children }) => (
       <thead className="bg-slate-100 text-xs font-semibold tracking-wide text-slate-700 uppercase dark:bg-slate-800 dark:text-slate-200">
         {children}
@@ -297,12 +432,14 @@ interface RichMarkdownProps {
   markdown: string;
   highlights?: PersonalHighlight[];
   textScale?: 'sm' | 'md' | 'lg';
+  recitationMode?: boolean;
 }
 
 export const RichMarkdown = memo(function RichMarkdown({
   markdown,
   highlights = [],
   textScale = 'md',
+  recitationMode = false,
 }: RichMarkdownProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const segments = splitAdmonitions(markdown);
@@ -353,13 +490,15 @@ export const RichMarkdown = memo(function RichMarkdown({
               {canCopy ? <CopyAdmonitionButton title={seg.title} content={seg.content} /> : null}
             </div>
             <div className="text-sm sm:text-[0.95rem] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm, remarkMath]}
-                rehypePlugins={[rehypeKatex]}
-                components={components}
-              >
-                {seg.content}
-              </ReactMarkdown>
+              <RecitationCardBody active={recitationMode && (seg.type === 'definition' || seg.type === 'formule')}>
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm, remarkMath]}
+                  rehypePlugins={[rehypeKatex]}
+                  components={components}
+                >
+                  {seg.content}
+                </ReactMarkdown>
+              </RecitationCardBody>
             </div>
           </aside>
         );

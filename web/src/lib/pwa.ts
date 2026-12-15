@@ -34,6 +34,8 @@ export function usePwaInstall() {
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
+  const [offlineCacheReady, setOfflineCacheReady] = useState<boolean>(false);
+  const [waitingWorker, setWaitingWorker] = useState<ServiceWorker | null>(null);
   const [bannerDismissed, setBannerDismissed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(BANNER_DISMISSED_KEY) === '1';
@@ -74,6 +76,69 @@ export function usePwaInstall() {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+
+    async function inspectOfflineAndSw() {
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        try {
+          const keys = await window.caches.keys();
+          if (active && keys.some((k) => k.startsWith('revisel3-mdo-'))) {
+            setOfflineCacheReady(true);
+          }
+        } catch {
+          // Ignore caches access errors
+        }
+      }
+
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        try {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (!reg || !active) return;
+          if (reg.waiting) {
+            setWaitingWorker(reg.waiting);
+          }
+          if (reg.active) {
+            setOfflineCacheReady(true);
+          }
+          reg.addEventListener('updatefound', () => {
+            const installing = reg.installing;
+            if (!installing) return;
+            installing.addEventListener('statechange', () => {
+              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                setWaitingWorker(installing);
+              } else if (installing.state === 'activated') {
+                setOfflineCacheReady(true);
+              }
+            });
+          });
+        } catch {
+          // Ignore SW errors
+        }
+      }
+    }
+
+    void inspectOfflineAndSw();
+
+    let refreshing = false;
+    const onControllerChange = () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    };
+
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+    }
+
+    return () => {
+      active = false;
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      }
+    };
+  }, []);
+
   const promptNativeInstall = useCallback(async (): Promise<boolean> => {
     if (!deferredPrompt) return false;
     await deferredPrompt.prompt();
@@ -84,6 +149,11 @@ export function usePwaInstall() {
     }
     return false;
   }, [deferredPrompt]);
+
+  const applyAppUpdate = useCallback(() => {
+    if (!waitingWorker) return;
+    waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+  }, [waitingWorker]);
 
   const dismissBanner = useCallback(() => {
     setBannerDismissed(true);
@@ -99,8 +169,11 @@ export function usePwaInstall() {
     isStandalone,
     isIos,
     isOnline,
+    offlineCacheReady,
+    updateAvailable: Boolean(waitingWorker),
     bannerDismissed,
     promptNativeInstall,
+    applyAppUpdate,
     dismissBanner,
   };
 }

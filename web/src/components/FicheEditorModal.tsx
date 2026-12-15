@@ -1,22 +1,27 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   ArrowDown,
   ArrowUp,
   BookOpen,
   CheckSquare,
+  Columns2,
   Download,
   Eye,
+  FileCode2,
   FileText,
   Layers,
+  Maximize2,
+  Minimize2,
   Plus,
   RotateCcw,
   Save,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import type { Fiche, Flashcard, Matiere, QcmQuestion } from '../types';
 import { slugifyHeading } from '../lib/admonitions';
-import { exportFicheToMarkdown } from '../lib/ficheParser';
+import { exportFicheToMarkdown, parseMarkdownToFicheDraft } from '../lib/ficheParser';
 import { RichMarkdown } from './RichMarkdown';
 
 interface FicheEditorModalProps {
@@ -80,7 +85,8 @@ export function FicheEditorModal({
 }: FicheEditorModalProps) {
   const isEditing = Boolean(initialFiche);
   const [tab, setTab] = useState<EditorTab>(initialTab);
-  const [showPreview, setShowPreview] = useState(true);
+  const [viewMode, setViewMode] = useState<'edit' | 'split' | 'preview'>('split');
+  const [fullscreen, setFullscreen] = useState(false);
 
   const [matiere, setMatiere] = useState(
     initialFiche?.matiere || defaultMatiereSlug || matieres[0]?.slug || '',
@@ -101,6 +107,36 @@ export function FicheEditorModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const bodyRef = useRef<HTMLTextAreaElement | null>(null);
+  const mdInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleImportMarkdownFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError(null);
+    try {
+      const text = await file.text();
+      const parsed = parseMarkdownToFicheDraft(text, matiere || matieres[0]?.slug);
+      if (!isEditing) {
+        if (matieres.some((m) => m.slug === parsed.matiere)) {
+          setMatiere(parsed.matiere);
+        }
+        setSlug(parsed.slug);
+        setSlugEditedManually(true);
+      }
+      setTitre(parsed.titre);
+      setChapitre(parsed.chapitre);
+      setDureeLecture(parsed.duree_lecture);
+      setStatut(parsed.statut);
+      setMotsClesText(parsed.mots_cles.join(', '));
+      setBody(parsed.body);
+      if (parsed.flashcards.length > 0) setFlashcards(parsed.flashcards);
+      if (parsed.qcm.length > 0) setQcm(parsed.qcm);
+      setTab('cours');
+    } catch (err) {
+      setError((err as Error).message || 'Impossible d’importer ce fichier .md.');
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -292,30 +328,66 @@ export function FicheEditorModal({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-2 sm:p-4 backdrop-blur-xs"
+      className={`no-print fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 backdrop-blur-xs ${
+        fullscreen ? 'p-0' : 'p-2 sm:p-4'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="fiche-editor-title"
     >
-      <div className="flex h-[94dvh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+      <div
+        className={`flex flex-col overflow-hidden border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 ${
+          fullscreen ? 'h-dvh w-screen rounded-none' : 'h-[94dvh] w-full max-w-7xl rounded-2xl'
+        }`}
+      >
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
-          <div>
-            <h2 id="fiche-editor-title" className="text-base font-bold text-slate-900 sm:text-lg dark:text-slate-50">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5 dark:border-slate-800">
+          <div className="min-w-0">
+            <h2 id="fiche-editor-title" className="truncate text-base font-bold text-slate-900 sm:text-lg dark:text-slate-50">
               {isEditing ? `Modifier la fiche : ${initialFiche?.titre}` : 'Créer une nouvelle fiche'}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Les modifications enregistrées sont immédiatement visibles par toute la promo.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fermer l'éditeur"
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <input
+              ref={mdInputRef}
+              type="file"
+              accept=".md,.markdown,text/markdown,text/plain"
+              onChange={(e) => void handleImportMarkdownFile(e)}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => mdInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            >
+              <Upload className="h-3.5 w-3.5 text-indigo-500" aria-hidden="true" />
+              <span className="hidden sm:inline">Importer .md</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setFullscreen((f) => !f)}
+              aria-label={fullscreen ? 'Quitter le plein écran' : 'Mode plein écran'}
+              title={fullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+            >
+              {fullscreen ? (
+                <Minimize2 className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Maximize2 className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fermer l'éditeur"
+              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         {/* Navigation onglets */}
@@ -485,25 +557,57 @@ export function FicheEditorModal({
                     </button>
                   ))}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowPreview((p) => !p)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200"
-                >
-                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                  {showPreview ? 'Masquer l’aperçu' : 'Afficher l’aperçu'}
-                </button>
+                <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-950">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('edit')}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                      viewMode === 'edit'
+                        ? 'bg-indigo-600 text-white shadow-2xs'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <FileCode2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Édition
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('split')}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                      viewMode === 'split'
+                        ? 'bg-indigo-600 text-white shadow-2xs'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Split Live
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('preview')}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                      viewMode === 'preview'
+                        ? 'bg-indigo-600 text-white shadow-2xs'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    Aperçu
+                  </button>
+                </div>
               </div>
 
-              <div className={`grid flex-1 gap-4 ${showPreview ? 'lg:grid-cols-2' : 'grid-cols-1'}`}>
-                <textarea
-                  ref={bodyRef}
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  className="min-h-[380px] w-full rounded-xl border border-slate-200 bg-slate-50 p-3.5 font-mono text-xs leading-relaxed text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                />
-                {showPreview ? (
-                  <div className="max-h-[55vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
+              <div className={`grid flex-1 gap-4 min-h-0 ${viewMode === 'split' ? 'lg:grid-cols-2' : 'grid-cols-1'}`}>
+                {viewMode !== 'preview' ? (
+                  <textarea
+                    ref={bodyRef}
+                    value={body}
+                    onChange={(e) => setBody(e.target.value)}
+                    className="min-h-[380px] h-full w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3.5 font-mono text-xs leading-relaxed text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                ) : null}
+                {viewMode !== 'edit' ? (
+                  <div className="min-h-[380px] max-h-[65vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-950">
                     <RichMarkdown markdown={body} />
                   </div>
                 ) : null}
@@ -702,7 +806,7 @@ export function FicheEditorModal({
                               ),
                             );
                           }}
-                          className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
+                          className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
                         />
                       </div>
                     ))}

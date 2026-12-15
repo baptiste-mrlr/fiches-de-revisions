@@ -7,10 +7,17 @@ import type {
   FlashcardStatut,
   ParcoursL3,
   QcmBestScore,
+  UserFavorites,
+  UserPreferences,
   UserProfileInfo,
   UserProgress,
 } from '../types';
 import { db, stripUndefined } from './firebase';
+import {
+  getStoredUiPreferences,
+  sanitizeUiPreferences,
+  saveUiPreferencesLocal,
+} from './theme';
 
 const PROGRESS_KEY = 'revisel3_mdo_progress_v1';
 
@@ -59,7 +66,10 @@ export function sanitizeProfileInfo(raw: unknown): UserProfileInfo | undefined {
   if (typeof input.lastName === 'string' && input.lastName.trim()) {
     clean.lastName = input.lastName.trim().slice(0, 80);
   }
-  if (typeof input.avatarColor === 'string' && VALID_AVATAR_COLORS.has(input.avatarColor as AvatarColor)) {
+  if (
+    typeof input.avatarColor === 'string' &&
+    VALID_AVATAR_COLORS.has(input.avatarColor as AvatarColor)
+  ) {
     clean.avatarColor = input.avatarColor as AvatarColor;
   }
   if (typeof input.avatarEmoji === 'string' && input.avatarEmoji.trim()) {
@@ -106,6 +116,51 @@ export function sanitizeStudyDates(raw: unknown): string[] {
   return Array.from(valid).sort().slice(-365);
 }
 
+function sanitizeIdList(raw: unknown, max: number): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item === 'string' && item.trim() && !seen.has(item)) {
+      seen.add(item);
+      out.push(item.slice(0, 160));
+      if (out.length >= max) break;
+    }
+  }
+  return out;
+}
+
+export function sanitizeFavorites(raw: unknown): UserFavorites {
+  if (!raw || typeof raw !== 'object') {
+    return { fiches: [], flashcards: [], qcm: [] };
+  }
+  const input = raw as Record<string, unknown>;
+  return {
+    fiches: sanitizeIdList(input.fiches, 300),
+    flashcards: sanitizeIdList(input.flashcards, 1500),
+    qcm: sanitizeIdList(input.qcm, 1500),
+  };
+}
+
+export function sanitizeExamDatesByMatiere(raw: unknown): Record<string, string> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: Record<string, string> = {};
+  let count = 0;
+  for (const [slug, dateVal] of Object.entries(raw as Record<string, unknown>)) {
+    if (
+      slug.trim() &&
+      slug.length <= 80 &&
+      typeof dateVal === 'string' &&
+      ISO_DAY_RE.test(dateVal)
+    ) {
+      out[slug.trim()] = dateVal;
+      count += 1;
+      if (count >= 30) break;
+    }
+  }
+  return count > 0 ? out : undefined;
+}
+
 function addTodayStudyDate(dates?: string[]): string[] {
   const today = getTodayLocalIso();
   if (dates && dates.includes(today)) return dates;
@@ -113,20 +168,31 @@ function addTodayStudyDate(dates?: string[]): string[] {
 }
 
 function emptyProgress(): UserProgress {
-  return {
+  const localPrefs = getStoredUiPreferences();
+  return stripUndefined({
     version: 1,
     ficheStatus: {},
     qcmScores: {},
     flashcardStatus: {},
     studyDates: [],
+    favorites: { fiches: [], flashcards: [], qcm: [] },
+    preferences: Object.keys(localPrefs).length > 0 ? localPrefs : undefined,
     updatedAt: new Date().toISOString(),
-  };
+  });
 }
 
 function sanitizeProgress(raw: Partial<UserProgress> | null | undefined): UserProgress {
   if (!raw || typeof raw !== 'object') return emptyProgress();
   const profile = sanitizeProfileInfo(raw.profile);
   const studyDates = sanitizeStudyDates(raw.studyDates);
+  const favorites = sanitizeFavorites(raw.favorites);
+  const cleanPrefs = sanitizeUiPreferences(raw.preferences);
+  const examDatesByMatiere = sanitizeExamDatesByMatiere(raw.examDatesByMatiere);
+  const lastSeenNewsAt =
+    typeof raw.lastSeenNewsAt === 'string' && raw.lastSeenNewsAt.trim()
+      ? raw.lastSeenNewsAt.trim().slice(0, 64)
+      : undefined;
+
   return stripUndefined({
     version: 1,
     ficheStatus: raw.ficheStatus && typeof raw.ficheStatus === 'object' ? raw.ficheStatus : {},
@@ -135,6 +201,10 @@ function sanitizeProgress(raw: Partial<UserProgress> | null | undefined): UserPr
       raw.flashcardStatus && typeof raw.flashcardStatus === 'object' ? raw.flashcardStatus : {},
     profile,
     studyDates,
+    favorites,
+    preferences: Object.keys(cleanPrefs).length > 0 ? cleanPrefs : undefined,
+    examDatesByMatiere,
+    lastSeenNewsAt,
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
   });
 }
@@ -165,6 +235,14 @@ function mergeProfileInfo(
   return sanitizeProfileInfo({
     ...(localProfile ?? {}),
     ...(remoteProfile ?? {}),
+  });
+}
+
+function mergeFavorites(local?: UserFavorites, remote?: UserFavorites): UserFavorites {
+  return sanitizeFavorites({
+    fiches: [...(remote?.fiches ?? []), ...(local?.fiches ?? [])],
+    flashcards: [...(remote?.flashcards ?? []), ...(local?.flashcards ?? [])],
+    qcm: [...(remote?.qcm ?? []), ...(local?.qcm ?? [])],
   });
 }
 
@@ -201,6 +279,21 @@ function mergeProgress(local: UserProgress, remote: UserProgress): UserProgress 
   ]);
 
   const profile = mergeProfileInfo(local.profile, remote.profile);
+  const favorites = mergeFavorites(local.favorites, remote.favorites);
+  const mergedPrefs = sanitizeUiPreferences({
+    ...(local.preferences ?? {}),
+    ...(remote.preferences ?? {}),
+  });
+  const examDatesByMatiere = sanitizeExamDatesByMatiere({
+    ...(local.examDatesByMatiere ?? {}),
+    ...(remote.examDatesByMatiere ?? {}),
+  });
+  const lastSeenNewsAt =
+    remote.lastSeenNewsAt && local.lastSeenNewsAt
+      ? remote.lastSeenNewsAt > local.lastSeenNewsAt
+        ? remote.lastSeenNewsAt
+        : local.lastSeenNewsAt
+      : remote.lastSeenNewsAt || local.lastSeenNewsAt;
 
   return stripUndefined({
     version: 1,
@@ -209,6 +302,10 @@ function mergeProgress(local: UserProgress, remote: UserProgress): UserProgress 
     flashcardStatus,
     profile,
     studyDates,
+    favorites,
+    preferences: Object.keys(mergedPrefs).length > 0 ? mergedPrefs : undefined,
+    examDatesByMatiere,
+    lastSeenNewsAt,
     updatedAt: new Date().toISOString(),
   });
 }
@@ -219,7 +316,15 @@ function hasAnyProgress(p: UserProgress): boolean {
     Object.keys(p.qcmScores).length > 0 ||
     Object.keys(p.flashcardStatus).length > 0 ||
     Boolean(p.profile && Object.keys(p.profile).length > 0) ||
-    Boolean(p.studyDates && p.studyDates.length > 0)
+    Boolean(p.studyDates && p.studyDates.length > 0) ||
+    Boolean(
+      p.favorites &&
+        (p.favorites.fiches.length > 0 ||
+          p.favorites.flashcards.length > 0 ||
+          p.favorites.qcm.length > 0),
+    ) ||
+    Boolean(p.examDatesByMatiere && Object.keys(p.examDatesByMatiere).length > 0) ||
+    Boolean(p.preferences && Object.keys(p.preferences).length > 0)
   );
 }
 
@@ -231,8 +336,7 @@ export interface StreakStats {
 }
 
 function shiftIsoDay(base: Date, deltaDays: number): Date {
-  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + deltaDays);
-  return d;
+  return new Date(base.getFullYear(), base.getMonth(), base.getDate() + deltaDays);
 }
 
 export function computeStreakStats(studyDates: string[] = []): StreakStats {
@@ -242,7 +346,6 @@ export function computeStreakStats(studyDates: string[] = []): StreakStats {
   const todayIso = getTodayLocalIso(today);
   const yesterdayIso = getTodayLocalIso(shiftIsoDay(today, -1));
 
-  // Current streak counts consecutive days ending today (or yesterday if not studied yet today)
   let currentStreak = 0;
   if (dateSet.has(todayIso) || dateSet.has(yesterdayIso)) {
     let cursorOffset = dateSet.has(todayIso) ? 0 : -1;
@@ -252,7 +355,6 @@ export function computeStreakStats(studyDates: string[] = []): StreakStats {
     }
   }
 
-  // Longest streak across all recorded dates
   let longestStreak = 0;
   let running = 0;
   let prevDayMs: number | null = null;
@@ -308,6 +410,10 @@ export function useProgress(user: User | null = null) {
     setSyncState('syncing');
     try {
       const cleanProfile = sanitizeProfileInfo(next.profile);
+      const cleanPrefs = sanitizeUiPreferences(next.preferences);
+      const cleanFavs = sanitizeFavorites(next.favorites);
+      const cleanExams = sanitizeExamDatesByMatiere(next.examDatesByMatiere);
+
       await setDoc(
         doc(db, 'users', uid),
         stripUndefined({
@@ -319,6 +425,10 @@ export function useProgress(user: User | null = null) {
           flashcardStatus: next.flashcardStatus,
           profile: cleanProfile,
           studyDates: next.studyDates ?? [],
+          favorites: cleanFavs,
+          preferences: Object.keys(cleanPrefs).length > 0 ? cleanPrefs : undefined,
+          examDatesByMatiere: cleanExams,
+          lastSeenNewsAt: next.lastSeenNewsAt,
           updatedAt: next.updatedAt,
         }),
       );
@@ -351,6 +461,9 @@ export function useProgress(user: User | null = null) {
           const local = loadLocalProgress();
           if (hasAnyProgress(local)) {
             const merged = mergeProgress(local, remote);
+            if (merged.preferences) {
+              saveUiPreferencesLocal(merged.preferences);
+            }
             saveLocalProgress(merged);
             setProgress(merged);
             void pushToCloud(user.uid, merged, user);
@@ -364,6 +477,9 @@ export function useProgress(user: User | null = null) {
           }
         }
 
+        if (remote.preferences) {
+          saveUiPreferencesLocal(remote.preferences);
+        }
         saveLocalProgress(remote);
         setProgress(remote);
         setSyncState('synced');
@@ -479,6 +595,73 @@ export function useProgress(user: User | null = null) {
     });
   }, [updateAndPersist]);
 
+  const toggleFavorite = useCallback(
+    (kind: keyof UserFavorites, itemId: string) => {
+      if (!itemId.trim()) return;
+      updateAndPersist((prev) => {
+        const current = sanitizeFavorites(prev.favorites);
+        const list = current[kind];
+        const nextList = list.includes(itemId)
+          ? list.filter((id) => id !== itemId)
+          : [itemId, ...list];
+        return {
+          ...prev,
+          favorites: {
+            ...current,
+            [kind]: nextList,
+          },
+        };
+      });
+    },
+    [updateAndPersist],
+  );
+
+  const updatePreferences = useCallback(
+    (patch: Partial<UserPreferences>) => {
+      updateAndPersist((prev) => {
+        const nextPrefs = sanitizeUiPreferences({
+          ...(prev.preferences ?? {}),
+          ...patch,
+        });
+        saveUiPreferencesLocal(nextPrefs);
+        return {
+          ...prev,
+          preferences: Object.keys(nextPrefs).length > 0 ? nextPrefs : undefined,
+        };
+      });
+    },
+    [updateAndPersist],
+  );
+
+  const setMatiereExamDate = useCallback(
+    (matiereSlug: string, isoDate: string | null) => {
+      updateAndPersist((prev) => {
+        const current = { ...(prev.examDatesByMatiere ?? {}) };
+        if (isoDate && ISO_DAY_RE.test(isoDate)) {
+          current[matiereSlug] = isoDate;
+        } else {
+          delete current[matiereSlug];
+        }
+        return {
+          ...prev,
+          examDatesByMatiere: sanitizeExamDatesByMatiere(current),
+        };
+      });
+    },
+    [updateAndPersist],
+  );
+
+  const markNewsSeen = useCallback(
+    (isoTimestamp?: string) => {
+      const value = isoTimestamp || new Date().toISOString();
+      updateAndPersist((prev) => ({
+        ...prev,
+        lastSeenNewsAt: value,
+      }));
+    },
+    [updateAndPersist],
+  );
+
   const exportProgressJson = useCallback(() => {
     const blob = new Blob([JSON.stringify(progress, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -498,6 +681,9 @@ export function useProgress(user: User | null = null) {
           return { ok: false, message: 'Format JSON invalide pour ReviseL3-MDO.' };
         }
         const sanitized = sanitizeProgress(parsed);
+        if (sanitized.preferences) {
+          saveUiPreferencesLocal(sanitized.preferences);
+        }
         saveLocalProgress(sanitized);
         setProgress(sanitized);
         if (user) {
@@ -516,6 +702,8 @@ export function useProgress(user: User | null = null) {
       const fresh: UserProgress = stripUndefined({
         ...emptyProgress(),
         profile: prev.profile,
+        preferences: prev.preferences,
+        examDatesByMatiere: prev.examDatesByMatiere,
       });
       saveLocalProgress(fresh);
       if (user) {
@@ -534,6 +722,10 @@ export function useProgress(user: User | null = null) {
     setFlashcardStatus,
     updateProfileInfo,
     recordStudyActivity,
+    toggleFavorite,
+    updatePreferences,
+    setMatiereExamDate,
+    markNewsSeen,
     exportProgressJson,
     importProgressJson,
     resetProgress,

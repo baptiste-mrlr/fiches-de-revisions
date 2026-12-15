@@ -1,19 +1,217 @@
-import { Moon, Sun } from 'lucide-react';
-import { toggleColorScheme, useResolvedColorScheme } from '../lib/theme';
+import { useEffect, useRef, useState } from 'react';
+import { Monitor, Moon, Palette, ScrollText, Sun, Type } from 'lucide-react';
+import type {
+  AccentColorPreference,
+  ReadingFontPreference,
+  TextScalePreference,
+  ThemePreference,
+  UserPreferences,
+} from '../types';
+import {
+  getResolvedScheme,
+  saveUiPreferencesLocal,
+  useUiPreferences,
+} from '../lib/theme';
 
-export function ThemeToggle() {
-  const scheme = useResolvedColorScheme();
-  const isDark = scheme === 'dark';
+interface ThemeToggleProps {
+  preferences?: UserPreferences;
+  onUpdatePreferences?: (patch: Partial<UserPreferences>) => void;
+}
+
+const THEME_OPTIONS: Array<{
+  id: ThemePreference;
+  label: string;
+  Icon: typeof Sun;
+}> = [
+  { id: 'light', label: 'Clair', Icon: Sun },
+  { id: 'sepia', label: 'Sépia', Icon: ScrollText },
+  { id: 'dark', label: 'Sombre', Icon: Moon },
+  { id: 'system', label: 'Auto', Icon: Monitor },
+];
+
+const ACCENT_OPTIONS: Array<{
+  id: AccentColorPreference;
+  label: string;
+  swatchCls: string;
+}> = [
+  { id: 'indigo', label: 'Indigo', swatchCls: 'bg-indigo-600' },
+  { id: 'violet', label: 'Violet', swatchCls: 'bg-violet-600' },
+  { id: 'emerald', label: 'Émeraude', swatchCls: 'bg-emerald-600' },
+  { id: 'amber', label: 'Ambre', swatchCls: 'bg-amber-500' },
+  { id: 'rose', label: 'Framboise', swatchCls: 'bg-rose-600' },
+  { id: 'sky', label: 'Azur', swatchCls: 'bg-sky-600' },
+];
+
+export function ThemeToggle({ preferences, onUpdatePreferences }: ThemeToggleProps) {
+  const localPrefs = useUiPreferences();
+  const activePrefs: UserPreferences = {
+    ...localPrefs,
+    ...(preferences ?? {}),
+  };
+
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  const applyPatch = (patch: Partial<UserPreferences>) => {
+    const merged = { ...activePrefs, ...patch };
+    saveUiPreferencesLocal(merged);
+    onUpdatePreferences?.(patch);
+  };
+
+  const currentTheme: ThemePreference = activePrefs.theme ?? 'system';
+  const currentFont: ReadingFontPreference = activePrefs.fontFamily ?? 'sans';
+  const currentScale: TextScalePreference = activePrefs.textScale ?? 'md';
+  const currentAccent: AccentColorPreference = activePrefs.accentColor ?? 'indigo';
+  const resolvedScheme = getResolvedScheme();
 
   return (
-    <button
-      type="button"
-      onClick={() => toggleColorScheme()}
-      aria-label={isDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
-      title={isDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
-      className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-2 text-slate-700 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-    >
-      {isDark ? <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
-    </button>
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label="Apparence, thème et confort de lecture"
+        title="Apparence & confort de lecture"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:border-indigo-300 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+      >
+        {currentTheme === 'sepia' ? (
+          <ScrollText className="h-4 w-4 text-amber-700" aria-hidden="true" />
+        ) : resolvedScheme === 'dark' ? (
+          <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
+        ) : (
+          <Moon className="h-4 w-4" aria-hidden="true" />
+        )}
+      </button>
+
+      {open ? (
+        <div
+          role="dialog"
+          aria-label="Paramètres d'apparence"
+          className="animate-fade-slide-up absolute right-0 z-50 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+        >
+          <div className="space-y-3.5">
+            <div>
+              <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+                <Palette className="h-3.5 w-3.5" aria-hidden="true" />
+                Ambiance visuelle
+              </p>
+              <div className="grid grid-cols-4 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+                {THEME_OPTIONS.map(({ id, label, Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => applyPatch({ theme: id })}
+                    className={`flex flex-col items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold transition ${
+                      currentTheme === id
+                        ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+                <Type className="h-3.5 w-3.5" aria-hidden="true" />
+                Police &amp; Taille du cours
+              </p>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => applyPatch({ fontFamily: 'sans' })}
+                  className={`rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
+                    currentFont === 'sans'
+                      ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                  }`}
+                >
+                  Moderne (Sans)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyPatch({ fontFamily: 'serif' })}
+                  className={`rounded-xl border px-2.5 py-1.5 font-serif text-xs font-semibold transition ${
+                    currentFont === 'serif'
+                      ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                  }`}
+                >
+                  Livre (Serif)
+                </button>
+              </div>
+
+              <div className="mt-2 grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+                {(
+                  [
+                    { id: 'sm', label: 'A- Petit' },
+                    { id: 'md', label: 'A Normal' },
+                    { id: 'lg', label: 'A+ Grand' },
+                  ] as const
+                ).map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => applyPatch({ textScale: s.id })}
+                    className={`rounded-lg py-1 text-[11px] font-semibold transition ${
+                      currentScale === s.id
+                        ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-1.5 text-[11px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+                Couleur d’accent
+              </p>
+              <div className="flex items-center justify-between gap-1.5">
+                {ACCENT_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => applyPatch({ accentColor: opt.id })}
+                    title={opt.label}
+                    aria-label={`Accent ${opt.label}`}
+                    className={`h-7 w-7 rounded-full transition ${opt.swatchCls} ${
+                      currentAccent === opt.id
+                        ? 'ring-2 ring-slate-900 ring-offset-2 dark:ring-white dark:ring-offset-slate-900'
+                        : 'opacity-75 hover:opacity-100'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }

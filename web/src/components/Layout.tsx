@@ -2,9 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   AlertTriangle,
+  BookMarked,
+  CheckCircle2,
   Cloud,
   CloudOff,
   GraduationCap,
+  LayoutDashboard,
   LogIn,
   LogOut,
   Plus,
@@ -12,19 +15,23 @@ import {
   Search,
   Shield,
   Smartphone,
+  Timer,
   User,
   UserCheck,
   UserCog,
   WifiOff,
   X,
 } from 'lucide-react';
-import type { Fiche, Matiere, UserProfileInfo } from '../types';
+import type { Fiche, Matiere, UserPreferences, UserProfileInfo } from '../types';
 import { useAuth } from '../lib/auth';
 import type { SyncState } from '../lib/storage';
 import { ThemeToggle } from './ThemeToggle';
 import { SearchDialog } from './SearchDialog';
 import { MobileBottomNav } from './MobileBottomNav';
 import { UserAvatar, getFullDisplayName } from './UserAvatar';
+import { WhatsNewPopover } from './WhatsNewPopover';
+import { PomodoroWidget } from './PomodoroWidget';
+import { CelebrationToast } from './CelebrationToast';
 
 interface LayoutProps {
   children: ReactNode;
@@ -32,9 +39,16 @@ interface LayoutProps {
   matieres: Matiere[];
   resumeFiche: Fiche | null;
   userProfile?: UserProfileInfo;
+  preferences?: UserPreferences;
+  onUpdatePreferences?: (patch: Partial<UserPreferences>) => void;
+  lastSeenNewsAt?: string;
+  onMarkNewsSeen?: (latestIso: string) => void;
   syncState: SyncState;
   isStandalone: boolean;
   isOnline: boolean;
+  offlineCacheReady?: boolean;
+  updateAvailable?: boolean;
+  onApplyAppUpdate?: () => void;
   onOpenAuth: () => void;
   onOpenNewFiche: () => void;
   onOpenAdminEmails: () => void;
@@ -47,9 +61,16 @@ export function Layout({
   matieres,
   resumeFiche,
   userProfile,
+  preferences,
+  onUpdatePreferences,
+  lastSeenNewsAt,
+  onMarkNewsSeen,
   syncState,
   isStandalone,
   isOnline,
+  offlineCacheReady = false,
+  updateAvailable = false,
+  onApplyAppUpdate,
   onOpenAuth,
   onOpenNewFiche,
   onOpenAdminEmails,
@@ -57,6 +78,7 @@ export function Layout({
 }: LayoutProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [pomodoroOpen, setPomodoroOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const mobileMenuRef = useRef<HTMLDivElement | null>(null);
   const { pathname } = useLocation();
@@ -134,6 +156,20 @@ export function Layout({
           </Link>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Glossaire link on desktop */}
+            <Link
+              to="/glossaire"
+              title="Glossaire, Auteurs & Formules"
+              className={`hidden sm:inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition ${
+                pathname === '/glossaire'
+                  ? 'border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                  : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+              }`}
+            >
+              <BookMarked className="h-3.5 w-3.5 text-indigo-500" aria-hidden="true" />
+              <span className="hidden lg:inline">Glossaire</span>
+            </Link>
+
             {/* Search button hidden on mobile because MobileBottomNav holds Recherche */}
             <button
               type="button"
@@ -142,11 +178,32 @@ export function Layout({
               className="hidden sm:inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm text-slate-600 transition hover:border-indigo-300 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-indigo-700"
             >
               <Search className="h-4 w-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-              <span className="hidden md:inline">Rechercher une notion…</span>
-              <kbd className="hidden rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500 lg:inline dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+              <span className="hidden md:inline">Rechercher…</span>
+              <kbd className="hidden rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500 xl:inline dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
                 Ctrl K
               </kbd>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setPomodoroOpen((o) => !o)}
+              aria-label="Ouvrir le minuteur Pomodoro"
+              title="Minuteur Pomodoro (25/5 ou 50/10)"
+              className={`hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-xl border transition ${
+                pomodoroOpen
+                  ? 'border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                  : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+              }`}
+            >
+              <Timer className="h-4 w-4" aria-hidden="true" />
+            </button>
+
+            <WhatsNewPopover
+              fiches={fiches}
+              matieres={matieres}
+              lastSeenNewsAt={lastSeenNewsAt}
+              onMarkAllSeen={(latestIso) => onMarkNewsSeen?.(latestIso)}
+            />
 
             {!isStandalone ? (
               <button
@@ -233,17 +290,34 @@ export function Layout({
                       </Link>
 
                       {isAdmin ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAccountMenuOpen(false);
-                            onOpenNewFiche();
-                          }}
-                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
-                        >
-                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                          Créer une nouvelle fiche
-                        </button>
+                        <>
+                          <Link
+                            to="/admin"
+                            onClick={() => setAccountMenuOpen(false)}
+                            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
+                          >
+                            <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" />
+                            Tableau de bord Admin
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAccountMenuOpen(false);
+                              onOpenNewFiche();
+                            }}
+                            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            Créer une nouvelle fiche
+                          </button>
+                        </>
+                      ) : null}
+
+                      {offlineCacheReady ? (
+                        <p className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Cache hors-ligne prêt ✓
+                        </p>
                       ) : null}
 
                       {isPrimaryAdmin ? (
@@ -297,9 +371,27 @@ export function Layout({
               </div>
             )}
 
-            <ThemeToggle />
+            <ThemeToggle preferences={preferences} onUpdatePreferences={onUpdatePreferences} />
           </div>
         </div>
+
+        {updateAvailable && onApplyAppUpdate ? (
+          <div className="border-t border-indigo-200 bg-indigo-50 px-4 py-2 text-xs text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/50 dark:text-indigo-200">
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <RefreshCw className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                Une nouvelle version de ReviseL3-MDO est disponible !
+              </span>
+              <button
+                type="button"
+                onClick={onApplyAppUpdate}
+                className="rounded-lg bg-indigo-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-indigo-700"
+              >
+                Mettre à jour l’application
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         {!isOnline ? (
           <div className="border-t border-slate-200 bg-slate-100 px-4 py-1.5 text-center text-[11px] font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
@@ -383,6 +475,12 @@ export function Layout({
                       {syncState === 'synced' ? 'Synchronisé dans le cloud' : 'Synchronisation…'}
                     </p>
                   ) : null}
+                  {offlineCacheReady ? (
+                    <p className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                      Mode hors-ligne prêt ✓
+                    </p>
+                  ) : null}
                 </div>
               </div>
               <button
@@ -428,6 +526,18 @@ export function Layout({
                 </>
               )}
 
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountMenuOpen(false);
+                  setPomodoroOpen((o) => !o);
+                }}
+                className="flex min-h-11 w-full items-center gap-2.5 rounded-xl bg-slate-100 px-3.5 text-sm font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-100"
+              >
+                <Timer className="h-4 w-4 text-indigo-500" aria-hidden="true" />
+                Minuteur Pomodoro (25/5 min)
+              </button>
+
               {!isStandalone ? (
                 <button
                   type="button"
@@ -442,17 +552,27 @@ export function Layout({
                 </button>
               ) : null}
               {isAdmin ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAccountMenuOpen(false);
-                    onOpenNewFiche();
-                  }}
-                  className="flex min-h-11 w-full items-center gap-2.5 rounded-xl bg-indigo-50 px-3.5 text-sm font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  Créer une nouvelle fiche
-                </button>
+                <>
+                  <Link
+                    to="/admin"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="flex min-h-11 w-full items-center gap-2.5 rounded-xl bg-indigo-50 px-3.5 text-sm font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+                  >
+                    <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                    Tableau de bord Admin
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      onOpenNewFiche();
+                    }}
+                    className="flex min-h-11 w-full items-center gap-2.5 rounded-xl bg-indigo-50 px-3.5 text-sm font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    Créer une nouvelle fiche
+                  </button>
+                </>
               ) : null}
               {isPrimaryAdmin ? (
                 <button
@@ -499,6 +619,14 @@ export function Layout({
         fiches={fiches}
         matieres={matieres}
       />
+
+      <PomodoroWidget
+        open={pomodoroOpen}
+        onToggleOpen={() => setPomodoroOpen(true)}
+        onClose={() => setPomodoroOpen(false)}
+      />
+
+      <CelebrationToast />
     </div>
   );
 }
