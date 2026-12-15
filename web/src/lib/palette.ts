@@ -2,6 +2,7 @@ import {
   BookOpen,
   Briefcase,
   Globe,
+  Lightbulb,
   Network,
   Palette,
   Scale,
@@ -20,6 +21,7 @@ const ICON_MAP: Record<string, LucideIcon> = {
   Network,
   Globe,
   Briefcase,
+  Lightbulb,
 };
 
 export function getMatiereIcon(name: string): LucideIcon {
@@ -90,6 +92,13 @@ const COLOR_MAP: Record<string, ColorTheme> = {
     border: 'hover:border-amber-300 dark:hover:border-amber-700',
     ring: 'focus-visible:ring-amber-500',
     accentBar: 'bg-amber-600 dark:bg-amber-400',
+  },
+  violet: {
+    badge: 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-800',
+    iconBg: 'bg-violet-100 text-violet-700 dark:bg-violet-900/60 dark:text-violet-300',
+    border: 'hover:border-violet-300 dark:hover:border-violet-700',
+    ring: 'focus-visible:ring-violet-500',
+    accentBar: 'bg-violet-600 dark:bg-violet-400',
   },
 };
 

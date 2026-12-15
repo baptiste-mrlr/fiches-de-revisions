@@ -37,7 +37,7 @@ Chaque fiche commence par un bloc YAML valide :
 ---
 id: "<matiere>-<slug-fiche>" # Identifiant unique global (ex: financement-investissement-van-tri)
 titre: "Titre clair et précis du chapitre"
-matiere: "<slug-matiere>" # Un des 8 slugs de config/matieres.json
+matiere: "<slug-matiere>" # Un des 9 slugs de config/matieres.json
 chapitre: "Chapitre X" # Ex: "Chapitre 1", "Séance 3", "Module A"
 date_maj: "YYYY-MM-DD"
 duree_lecture: 12 # Entier en minutes
@@ -147,3 +147,8 @@ Adapte systématiquement le contenu, les encarts et les questions au gabarit de 
    - Mets l'accent sur les **méthodologies opérationnelles** et les **grilles d'analyse réflexive** (méthode `STAR`, cycle expérientiel de **Kolb**, `QQOQCCP`, matrice `SWOT` personnelle, objectifs `SMART`).
    - Traduis chaque notion en **compétences observables** (savoir, savoir-faire, savoir-être) et en **conseils concrets applicables en stage, alternance, rapport de stage, soutenance ou entretien de recrutement**.
    - Propose des trames d'auto-évaluation et des exemples de reformulation professionnelle (passer d'une description de tâche à une valorisation de compétence).
+
+9. **`innovation-design-thinking` (Management de l'innovation et Design Thinking)** :
+   - Représente en diagrammes `mermaid` le modèle du **Double Diamant** (*Designing the right thing* vs *Designing the thing right*), les **5 étapes Stanford d.school** et la progression du **MVP** par paliers d'utilisabilité complète (`Skateboard → Trottinette → Vélo → Moto → Voiture`).
+   - Distingue systématiquement les phases de **Divergence** et de **Convergence**, et détaille les outils d'immersion terrain, de synthèse (*triangulation*, *Persona*, *Empathy Map* à 6 zones, *User Journey Map*, *problématisation*) et d'idéation (*Mindmaps*, *Brain post-it* individuel et sous contraintes, *Vernissage*, *Fiche Concept*).
+   - Intègre la gouvernance de projet (*Energizer*, *Protocole* avec durées et *timeboxing*) ainsi que les leviers de diffusion et de protection juridique (*NDA*, mention *Confidentiel*, traçabilité, architecture modulaire, licences *Creative Commons* `CC BY-NC-SA`).

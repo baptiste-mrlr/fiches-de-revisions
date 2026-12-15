@@ -33,7 +33,7 @@
     {
       "id": "pratiques-pro",
       "nom": "UE : Se positionner vis-à-vis d'un champ professionnel",
-      "description": "Posture professionnelle, réflexivité, conduite de stage/alternance et insertion métier.",
+      "description": "Posture professionnelle, gestion de projet, management de l'innovation, Design Thinking et insertion métier.",
       "ordre": 5
     }
   ],
@@ -196,6 +196,26 @@
         "Appliquer les grilles d'analyse réflexive (cycle de Kolb, méthode STAR, SWOT personnel)",
         "Formuler des compétences observables et des livrables concrets en contexte de stage/alternance",
         "Structurer l'argumentation écrite et orale face à un jury ou un recruteur"
+      ]
+    },
+    {
+      "numero": 9,
+      "slug": "innovation-design-thinking",
+      "nom": "Management de l'innovation et Design Thinking",
+      "nomCourt": "Design Thinking",
+      "ueId": "pratiques-pro",
+      "icone": "Lightbulb",
+      "couleur": "violet",
+      "accentHex": "#7c3aed",
+      "gabarit": "design-thinking",
+      "dossierCours": "../Semestre 1/Innovation et design thinking",
+      "dossierSources": "sources/innovation-design-thinking",
+      "dossierFiches": "content/fiches/innovation-design-thinking",
+      "description": "Approche centrée sur l'humain (Désirabilité, Faisabilité, Viabilité), modèle Stanford d.school, Double Diamant, Persona, Empathy Map, User Journey, idéation, prototypage MVP et protection de l'innovation.",
+      "attentesPartiel": [
+        "Articuler les 3 dimensions de l'innovation (Désirabilité, Faisabilité, Viabilité), les 5 étapes Stanford d.school et le Double Diamant",
+        "Maîtriser les outils terrain et d'idéation (triangulation, Persona, Empathy Map à 6 zones, User Journey, Brain post-it, Vernissage, Fiche Concept, MVP)",
+        "Structurer un protocole complet (Energizer, timeboxing) et sécuriser la diffusion de l'innovation (NDA, traçabilité, architecture modulaire, CC BY-NC-SA)"
       ]
     }
   ]
