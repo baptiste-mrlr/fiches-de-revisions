@@ -7,19 +7,29 @@ import {
   CheckSquare,
   ChevronDown,
   Clock,
+  Highlighter,
   Layers,
   ListTree,
+  NotebookPen,
+  Pencil,
   Printer,
+  X,
 } from 'lucide-react';
 import type {
   ContentIndex,
+  Fiche,
   FicheStatutRevision,
   FlashcardStatut,
+  HighlightColor,
   QcmBestScore,
 } from '../types';
+import { useAuth } from '../lib/auth';
+import { useFicheNotes } from '../lib/personalNotes';
 import { InlineMarkdown, RichMarkdown } from '../components/RichMarkdown';
 import { FlashcardsDeck } from '../components/FlashcardsDeck';
 import { QuizRunner } from '../components/QuizRunner';
+import { PersonalNotesPanel } from '../components/PersonalNotesPanel';
+import type { EditorTab } from '../components/FicheEditorModal';
 
 interface FichePageProps {
   index: ContentIndex;
@@ -29,9 +39,12 @@ interface FichePageProps {
   setFlashcardStatus: (cardId: string, status: FlashcardStatut) => void;
   qcmScores: Record<string, QcmBestScore>;
   onRecordQcmScore: (ficheId: string, score: number, total: number) => void;
+  isAdmin: boolean;
+  onEditFiche: (fiche: Fiche, initialTab?: EditorTab) => void;
+  onOpenAuth: () => void;
 }
 
-type TabKey = 'cours' | 'flashcards' | 'qcm';
+type TabKey = 'cours' | 'flashcards' | 'qcm' | 'notes';
 
 export function FichePage({
   index,
@@ -41,24 +54,43 @@ export function FichePage({
   setFlashcardStatus,
   qcmScores,
   onRecordQcmScore,
+  isAdmin,
+  onEditFiche,
+  onOpenAuth,
 }: FichePageProps) {
   const { matiereSlug, ficheSlug } = useParams();
+  const { user } = useAuth();
   const matiere = index.matieres.find((m) => m.slug === matiereSlug);
   const fiche = index.fiches.find((f) => f.matiere === matiereSlug && f.slug === ficheSlug);
 
   const [activeTab, setActiveTab] = useState<TabKey>('cours');
   const [activeHeadingId, setActiveHeadingId] = useState<string>('');
   const [includeExtrasInPrint, setIncludeExtrasInPrint] = useState<boolean>(false);
+  const [includeNotesInPrint, setIncludeNotesInPrint] = useState<boolean>(false);
+  const [selectedExcerpt, setSelectedExcerpt] = useState<string>('');
+  const [highlightSavedFeedback, setHighlightSavedFeedback] = useState(false);
+
+  const articleRef = useRef<HTMLElement | null>(null);
+  const {
+    note,
+    savingState,
+    updateNoteContent,
+    addHighlight,
+    updateHighlightComment,
+    removeHighlight,
+  } = useFicheNotes(fiche?.id ?? '', user);
 
   const tabRefs = useRef<Record<TabKey, HTMLButtonElement | null>>({
     cours: null,
     flashcards: null,
     qcm: null,
+    notes: null,
   });
   const panelRefs = useRef<Record<TabKey, HTMLDivElement | null>>({
     cours: null,
     flashcards: null,
     qcm: null,
+    notes: null,
   });
 
   // Reset to Cours tab when changing fiche
@@ -96,7 +128,7 @@ export function FichePage({
   // Sync hidden="until-found" find-in-page reveal with React activeTab
   useEffect(() => {
     const cleanups: Array<() => void> = [];
-    (['cours', 'flashcards', 'qcm'] as TabKey[]).forEach((key) => {
+    (['cours', 'flashcards', 'qcm', 'notes'] as TabKey[]).forEach((key) => {
       const panel = panelRefs.current[key];
       if (!panel) return;
       const onBeforeMatch = () => setActiveTab(key);
@@ -105,6 +137,33 @@ export function FichePage({
     });
     return () => cleanups.forEach((fn) => fn());
   }, [fiche?.id]);
+
+  // Track text selection inside the fiche article to allow quick highlighting
+  useEffect(() => {
+    if (activeTab !== 'cours') {
+      setSelectedExcerpt('');
+      return;
+    }
+    const handleSelectionChange = () => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || !articleRef.current) return;
+      const text = sel.toString().trim();
+      if (text.length < 4) {
+        setSelectedExcerpt('');
+        return;
+      }
+      const anchor = sel.anchorNode;
+      if (anchor && articleRef.current.contains(anchor)) {
+        setSelectedExcerpt(text.slice(0, 1200));
+      }
+    };
+    document.addEventListener('mouseup', handleSelectionChange);
+    document.addEventListener('touchend', handleSelectionChange);
+    return () => {
+      document.removeEventListener('mouseup', handleSelectionChange);
+      document.removeEventListener('touchend', handleSelectionChange);
+    };
+  }, [activeTab]);
 
   // Ensure selected tab scrolls cleanly into view when overflowing on narrow screens
   useEffect(() => {
@@ -124,9 +183,19 @@ export function FichePage({
   }
 
   const currentStatus = getFicheStatus(fiche.id);
+  const notesCount = note.highlights.length + (note.content.trim() ? 1 : 0);
 
   const selectTab = (key: TabKey) => {
     setActiveTab(key);
+  };
+
+  const handleSaveHighlight = (color: HighlightColor) => {
+    if (!selectedExcerpt.trim()) return;
+    addHighlight(selectedExcerpt, color);
+    setSelectedExcerpt('');
+    window.getSelection()?.removeAllRanges();
+    setHighlightSavedFeedback(true);
+    window.setTimeout(() => setHighlightSavedFeedback(false), 2200);
   };
 
   return (
@@ -157,8 +226,27 @@ export function FichePage({
               onChange={(e) => setIncludeExtrasInPrint(e.target.checked)}
               className="rounded border-slate-300"
             />
-            Inclure Flashcards &amp; QCM dans le PDF
+            Inclure Flashcards &amp; QCM
           </label>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+            <input
+              type="checkbox"
+              checked={includeNotesInPrint}
+              onChange={(e) => setIncludeNotesInPrint(e.target.checked)}
+              className="rounded border-slate-300"
+            />
+            Inclure mes notes
+          </label>
+          {isAdmin ? (
+            <button
+              type="button"
+              onClick={() => onEditFiche(fiche, 'cours')}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
+            >
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              Modifier la fiche
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => window.print()}
@@ -281,6 +369,23 @@ export function FichePage({
             <CheckSquare className="h-4 w-4" aria-hidden="true" />
             QCM Partiel ({fiche.qcm.length})
           </button>
+
+          <button
+            ref={(el) => {
+              tabRefs.current.notes = el;
+            }}
+            type="button"
+            role="tab"
+            id="tab-notes"
+            aria-selected={activeTab === 'notes'}
+            {...(activeTab === 'notes' ? ({ focusgroupstart: '' } as Record<string, string>) : {})}
+            onClick={() => selectTab('notes')}
+            onFocus={() => selectTab('notes')}
+            className="inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold whitespace-nowrap text-slate-600 transition hover:text-slate-900 aria-selected:text-indigo-600 dark:text-slate-400 dark:hover:text-slate-100 dark:aria-selected:text-indigo-400"
+          >
+            <NotebookPen className="h-4 w-4" aria-hidden="true" />
+            Mes notes {notesCount > 0 ? `(${notesCount})` : ''}
+          </button>
         </div>
       </div>
 
@@ -327,7 +432,52 @@ export function FichePage({
               </details>
             ) : null}
 
-            <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-8 dark:border-slate-800 dark:bg-slate-900 print:border-0 print:p-0 print:shadow-none">
+            {selectedExcerpt ? (
+              <div className="no-print sticky top-18 z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50/95 px-4 py-2.5 shadow-md backdrop-blur-xs dark:border-amber-800 dark:bg-amber-950/90">
+                <div className="flex min-w-0 items-center gap-2 text-xs text-amber-950 dark:text-amber-100">
+                  <Highlighter className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                  <span className="truncate font-medium">Surligner : « {selectedExcerpt} »</span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {(
+                    [
+                      { color: 'yellow', label: 'Jaune', cls: 'bg-amber-400 text-amber-950 hover:bg-amber-300' },
+                      { color: 'emerald', label: 'Vert', cls: 'bg-emerald-500 text-white hover:bg-emerald-400' },
+                      { color: 'rose', label: 'Rose', cls: 'bg-rose-500 text-white hover:bg-rose-400' },
+                      { color: 'indigo', label: 'Indigo', cls: 'bg-indigo-600 text-white hover:bg-indigo-500' },
+                    ] as const
+                  ).map((btn) => (
+                    <button
+                      key={btn.color}
+                      type="button"
+                      onClick={() => handleSaveHighlight(btn.color)}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${btn.cls}`}
+                    >
+                      {btn.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedExcerpt('')}
+                    aria-label="Fermer"
+                    className="rounded-lg p-1 text-slate-600 hover:bg-black/10 dark:text-slate-300"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {highlightSavedFeedback ? (
+              <div className="no-print rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
+                Passage enregistré dans l’onglet « Mes notes » !
+              </div>
+            ) : null}
+
+            <article
+              ref={articleRef}
+              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-8 dark:border-slate-800 dark:bg-slate-900 print:border-0 print:p-0 print:shadow-none"
+            >
               <RichMarkdown markdown={fiche.body} />
             </article>
           </div>
@@ -382,7 +532,19 @@ export function FichePage({
         hidden={activeTab === 'flashcards' ? undefined : ('until-found' as unknown as boolean)}
         className="no-print"
       >
-        <div className="mx-auto max-w-3xl">
+        <div className="mx-auto max-w-3xl space-y-4">
+          {isAdmin ? (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => onEditFiche(fiche, 'flashcards')}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-300"
+              >
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                Modifier / Ajouter des flashcards
+              </button>
+            </div>
+          ) : null}
           <FlashcardsDeck
             cards={fiche.flashcards}
             flashcardStatus={flashcardStatus}
@@ -402,12 +564,48 @@ export function FichePage({
         hidden={activeTab === 'qcm' ? undefined : ('until-found' as unknown as boolean)}
         className="no-print"
       >
-        <div className="mx-auto max-w-3xl">
+        <div className="mx-auto max-w-3xl space-y-4">
+          {isAdmin ? (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => onEditFiche(fiche, 'qcm')}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-300"
+              >
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                Modifier / Ajouter des questions QCM
+              </button>
+            </div>
+          ) : null}
           <QuizRunner
             ficheId={fiche.id}
             questions={fiche.qcm}
             bestScore={qcmScores[fiche.id]}
             onComplete={(score, total) => onRecordQcmScore(fiche.id, score, total)}
+          />
+        </div>
+      </div>
+
+      {/* Panneau 4 : Notes personnelles & Surlignages */}
+      <div
+        ref={(el) => {
+          panelRefs.current.notes = el;
+        }}
+        role="tabpanel"
+        aria-labelledby="tab-notes"
+        tabIndex={activeTab === 'notes' ? 0 : undefined}
+        hidden={activeTab === 'notes' ? undefined : ('until-found' as unknown as boolean)}
+        className="no-print"
+      >
+        <div className="mx-auto max-w-4xl">
+          <PersonalNotesPanel
+            note={note}
+            isSignedIn={Boolean(user)}
+            savingState={savingState}
+            onUpdateContent={updateNoteContent}
+            onUpdateHighlightComment={updateHighlightComment}
+            onRemoveHighlight={removeHighlight}
+            onOpenAuth={onOpenAuth}
           />
         </div>
       </div>
@@ -452,6 +650,36 @@ export function FichePage({
               </div>
             ))}
           </div>
+        </section>
+      ) : null}
+
+      {/* Section imprimable optionnelle : Notes personnelles & Surlignages */}
+      {includeNotesInPrint && (note.content.trim() || note.highlights.length > 0) ? (
+        <section className="print-only-revision mt-8 border-t-2 border-slate-300 pt-6">
+          <h2 className="mb-4 text-lg font-bold">Mes notes personnelles &amp; passages clés</h2>
+
+          {note.highlights.length > 0 ? (
+            <div className="mb-4 space-y-2">
+              <h3 className="text-base font-semibold">Passages surlignés ({note.highlights.length})</h3>
+              {note.highlights.map((hl) => (
+                <div key={hl.id} className="print-avoid-break rounded-lg border border-slate-300 p-3 text-sm">
+                  <p>« {hl.text} »</p>
+                  {hl.comment ? (
+                    <p className="mt-1 text-xs text-slate-700">
+                      <strong>Note :</strong> {hl.comment}
+                    </p>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          {note.content.trim() ? (
+            <div className="print-avoid-break rounded-lg border border-slate-300 p-4 text-sm">
+              <h3 className="mb-2 text-base font-semibold">Bloc-notes</h3>
+              <RichMarkdown markdown={note.content} />
+            </div>
+          ) : null}
         </section>
       ) : null}
     </div>

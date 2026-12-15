@@ -67,6 +67,32 @@ export interface Fiche {
   qcm: QcmQuestion[];
   body: string;
   searchText: string;
+  isCustom?: boolean;
+  isOverridden?: boolean;
+}
+
+export interface FicheOverrideDoc extends Omit<Fiche, 'isOverridden'> {
+  deleted?: boolean;
+  isCustom?: boolean;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+export type HighlightColor = 'yellow' | 'emerald' | 'rose' | 'indigo';
+
+export interface PersonalHighlight {
+  id: string;
+  text: string;
+  color: HighlightColor;
+  comment?: string;
+  createdAt: string;
+}
+
+export interface PersonalFicheNote {
+  ficheId: string;
+  content: string;
+  highlights: PersonalHighlight[];
+  updatedAt: string;
 }
 
 export interface ContentIndex {

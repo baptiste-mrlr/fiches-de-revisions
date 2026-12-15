@@ -1,0 +1,246 @@
+rules_version = '2';
+
+// ============================================================================
+// Assumed Data Model
+// ============================================================================
+//
+// Database: (default) (Cloud Firestore Standard Edition)
+//
+// Collection: config
+// Document ID: admins (singleton configuration document)
+// Fields:
+//   - adminEmails: list<string> (required, max 10 items) - Verified emails granted admin access
+//   - updatedAt: string (required, max 64 chars) - ISO timestamp of last update
+//
+// Collection: fiches_overrides
+// Document ID: {ficheId} (matches data.id)
+// Fields:
+//   - id: string (required, 1..140 chars, must equal {ficheId}) - Fiche identifier
+//   - slug: string (required, 1..140 chars) - URL slug
+//   - sourcePath: string (required, max 300 chars) - Source markdown path
+//   - titre: string (required, 1..300 chars) - Fiche title
+//   - matiere: string (required, 1..80 chars) - Subject slug
+//   - chapitre: string (required, max 150 chars) - Chapter title
+//   - date_maj: string (required, max 32 chars) - Last revision date string
+//   - duree_lecture: number (required, 1..600) - Estimated reading time in minutes
+//   - mots_cles: list<string> (required, max 40 items) - Keywords
+//   - statut: string (required, enum: 'publie' | 'brouillon') - Publication status
+//   - auteurs: list<string> (required, max 50 items) - Authors
+//   - headings: list<map> (required, max 200 items) - Extracted section headings
+//   - flashcards: list<map> (required, max 150 items) - Flashcards for revision
+//   - qcm: list<map> (required, max 150 items) - Multiple-choice questions
+//   - body: string (required, max 250000 chars) - Markdown/HTML content body
+//   - searchText: string (required, max 350000 chars) - Indexed plain text for search
+//   - deleted: bool (optional) - Soft-delete flag for built-in fiches
+//   - isCustom: bool (optional) - Whether fiche was created dynamically by an admin
+//   - updatedAt: string (required, max 64 chars) - ISO timestamp of last update
+//   - updatedBy: string (optional, max 150 chars) - Email/identifier of updating admin
+//
+// Collection: users
+// Document ID: {uid} (matches Firebase Auth UID)
+// Fields:
+//   - version: int (required, must equal 1) - Schema version
+//   - displayName: string (optional, max 120 chars) - User display name (PII)
+//   - email: string (optional, max 160 chars) - User email (PII)
+//   - ficheStatus: map (required, max 500 entries) - Per-fiche revision status
+//   - qcmScores: map (required, max 500 entries) - Best QCM scores per fiche
+//   - flashcardStatus: map (required, max 5000 entries) - Per-flashcard mastery status
+//   - updatedAt: string (required, max 64 chars) - ISO timestamp of last update
+//
+// Subcollection: users/{uid}/notes
+// Document ID: {ficheId} (matches data.ficheId)
+// Fields:
+//   - ficheId: string (required, max 140 chars, must equal {ficheId}) - Fiche identifier
+//   - content: string (required, max 60000 chars) - Personal markdown/text notes
+//   - highlights: list (required, max 200 items) - Saved text highlights
+//   - updatedAt: string (required, max 64 chars) - ISO timestamp of last update
+//
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ========================================================================
+    // Helper Functions
+    // ========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isPrimaryAdmin() {
+      return isSignedIn() &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        'email' in request.auth.token &&
+        request.auth.token.email == 'baptiste.marliere@outlook.fr';
+    }
+
+    function isAdmin() {
+      return isPrimaryAdmin() || (
+        isSignedIn() &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        'email' in request.auth.token &&
+        exists(/databases/$(database)/documents/config/admins) &&
+        get(/databases/$(database)/documents/config/admins).data.adminEmails is list &&
+        request.auth.token.email in get(/databases/$(database)/documents/config/admins).data.adminEmails
+      );
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // ========================================================================
+    // Domain Validators
+    // ========================================================================
+
+    function isValidAdminsConfig(data) {
+      return hasRequiredFields(['adminEmails', 'updatedAt']) &&
+        hasOnlyAllowedFields(['adminEmails', 'updatedAt']) &&
+        data.adminEmails is list &&
+        data.adminEmails.size() <= 10 &&
+        data.updatedAt is string &&
+        data.updatedAt.size() <= 64;
+    }
+
+    function isValidFicheOverride(data, ficheId) {
+      return hasRequiredFields([
+          'id', 'slug', 'sourcePath', 'titre', 'matiere', 'chapitre',
+          'date_maj', 'duree_lecture', 'mots_cles', 'statut', 'auteurs',
+          'headings', 'flashcards', 'qcm', 'body', 'searchText', 'updatedAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'id', 'slug', 'sourcePath', 'titre', 'matiere', 'chapitre',
+          'date_maj', 'duree_lecture', 'mots_cles', 'statut', 'auteurs',
+          'headings', 'flashcards', 'qcm', 'body', 'searchText',
+          'deleted', 'isCustom', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.id is string &&
+        data.id == ficheId &&
+        data.id.size() > 0 &&
+        data.id.size() <= 140 &&
+        data.slug is string &&
+        data.slug.size() > 0 &&
+        data.slug.size() <= 140 &&
+        data.sourcePath is string &&
+        data.sourcePath.size() <= 300 &&
+        data.titre is string &&
+        data.titre.size() > 0 &&
+        data.titre.size() <= 300 &&
+        data.matiere is string &&
+        data.matiere.size() > 0 &&
+        data.matiere.size() <= 80 &&
+        data.chapitre is string &&
+        data.chapitre.size() <= 150 &&
+        data.date_maj is string &&
+        data.date_maj.size() <= 32 &&
+        data.duree_lecture is number &&
+        data.duree_lecture >= 1 &&
+        data.duree_lecture <= 600 &&
+        data.mots_cles is list &&
+        data.mots_cles.size() <= 40 &&
+        data.statut in ['publie', 'brouillon'] &&
+        data.auteurs is list &&
+        data.auteurs.size() <= 50 &&
+        data.headings is list &&
+        data.headings.size() <= 200 &&
+        data.flashcards is list &&
+        data.flashcards.size() <= 150 &&
+        data.qcm is list &&
+        data.qcm.size() <= 150 &&
+        data.body is string &&
+        data.body.size() <= 250000 &&
+        data.searchText is string &&
+        data.searchText.size() <= 350000 &&
+        data.updatedAt is string &&
+        data.updatedAt.size() <= 64 &&
+        (!('deleted' in data) || data.deleted is bool) &&
+        (!('isCustom' in data) || data.isCustom is bool) &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 150));
+    }
+
+    function isValidUserProgress(data) {
+      return hasRequiredFields([
+          'version', 'ficheStatus', 'qcmScores', 'flashcardStatus', 'updatedAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'version', 'displayName', 'email', 'ficheStatus',
+          'qcmScores', 'flashcardStatus', 'updatedAt'
+        ]) &&
+        data.version is int &&
+        data.version == 1 &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+        data.ficheStatus is map &&
+        data.ficheStatus.size() <= 500 &&
+        data.qcmScores is map &&
+        data.qcmScores.size() <= 500 &&
+        data.flashcardStatus is map &&
+        data.flashcardStatus.size() <= 5000 &&
+        data.updatedAt is string &&
+        data.updatedAt.size() <= 64;
+    }
+
+    function isValidUserNote(data, ficheId) {
+      return hasRequiredFields(['ficheId', 'content', 'highlights', 'updatedAt']) &&
+        hasOnlyAllowedFields(['ficheId', 'content', 'highlights', 'updatedAt']) &&
+        data.ficheId is string &&
+        data.ficheId == ficheId &&
+        data.ficheId.size() <= 140 &&
+        data.content is string &&
+        data.content.size() <= 60000 &&
+        data.highlights is list &&
+        data.highlights.size() <= 200 &&
+        data.updatedAt is string &&
+        data.updatedAt.size() <= 64;
+    }
+
+    // ========================================================================
+    // Collection Rules
+    // ========================================================================
+
+    // Admin whitelist configuration (singleton doc)
+    match /config/admins {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create, update: if isPrimaryAdmin() && isValidAdminsConfig(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Publicly readable course overrides & custom fiches; writable only by verified admins
+    match /fiches_overrides/{ficheId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidFicheOverride(request.resource.data, ficheId);
+      allow delete: if isAdmin();
+    }
+
+    // Private per-user revision progress
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && isValidUserProgress(request.resource.data);
+      allow delete: if isOwner(uid);
+
+      // Private per-user personal notes and highlights
+      match /notes/{ficheId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isValidUserNote(request.resource.data, ficheId);
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

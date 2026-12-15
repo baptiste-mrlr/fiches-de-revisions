@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Award, Clock, FileText, FolderOpen, Layers } from 'lucide-react';
+import { ArrowLeft, Award, Clock, FileText, FolderOpen, Layers, Plus } from 'lucide-react';
 import type { ContentIndex, FicheStatutRevision, QcmBestScore } from '../types';
 import { getMatiereColors, getMatiereIcon } from '../lib/palette';
 
@@ -7,6 +7,8 @@ interface MatierePageProps {
   index: ContentIndex;
   getFicheStatus: (ficheId: string) => FicheStatutRevision;
   qcmScores: Record<string, QcmBestScore>;
+  isAdmin: boolean;
+  onOpenNewFiche: (matiereSlug: string) => void;
 }
 
 const STATUT_LABELS: Record<FicheStatutRevision, { label: string; cls: string }> = {
@@ -24,7 +26,13 @@ const STATUT_LABELS: Record<FicheStatutRevision, { label: string; cls: string }>
   },
 };
 
-export function MatierePage({ index, getFicheStatus, qcmScores }: MatierePageProps) {
+export function MatierePage({
+  index,
+  getFicheStatus,
+  qcmScores,
+  isAdmin,
+  onOpenNewFiche,
+}: MatierePageProps) {
   const { matiereSlug } = useParams();
   const matiere = index.matieres.find((m) => m.slug === matiereSlug);
 
@@ -67,9 +75,21 @@ export function MatierePage({ index, getFicheStatus, qcmScores }: MatierePagePro
               <p className="mt-1.5 max-w-2xl text-sm text-slate-600 dark:text-slate-400">{matiere.description}</p>
             </div>
           </div>
-          <span className={`self-start rounded-full border px-3 py-1 text-xs font-semibold ${colors.badge}`}>
-            {fiches.length} fiche{fiches.length > 1 ? 's' : ''}
-          </span>
+          <div className="flex flex-wrap items-center gap-2 self-start">
+            <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${colors.badge}`}>
+              {fiches.length} fiche{fiches.length > 1 ? 's' : ''}
+            </span>
+            {isAdmin ? (
+              <button
+                type="button"
+                onClick={() => onOpenNewFiche(matiere.slug)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Nouvelle fiche
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60">
@@ -121,6 +141,16 @@ export function MatierePage({ index, getFicheStatus, qcmScores }: MatierePagePro
                     <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statut.cls}`}>
                       {statut.label}
                     </span>
+                    {isAdmin && fiche.statut === 'brouillon' ? (
+                      <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        Brouillon
+                      </span>
+                    ) : null}
+                    {isAdmin && (fiche.isOverridden || fiche.isCustom) ? (
+                      <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                        {fiche.isCustom ? 'Créée en ligne' : 'Modifiée en ligne'}
+                      </span>
+                    ) : null}
                   </div>
                   <h2 className="text-lg font-bold text-slate-900 group-hover:text-indigo-600 dark:text-slate-50 dark:group-hover:text-indigo-400">
                     {fiche.titre}

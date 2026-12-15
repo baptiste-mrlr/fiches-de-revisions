@@ -19,6 +19,7 @@
 | **UE : Maîtriser les outils numériques et quantitatifs** | `digitalisation-si` | 6. Digitalisation et système d’information |
 | **UE : S'exprimer et communiquer en Anglais** | `anglais-management-toeic` | 7. Management English for International Communication 3 (dont TOEIC) |
 | **UE : Se positionner vis-à-vis d'un champ professionnel** | `pratiques-professionnelles` | 8. Développer des pratiques professionnelles |
+| **UE : Se positionner vis-à-vis d'un champ professionnel** | `innovation-design-thinking` | 9. Management de l'innovation et Design Thinking |
 
 ---
 
@@ -99,7 +100,10 @@ Le workflow `.github/workflows/deploy.yml` est déjà prêt (avec routage `HashR
 
 ---
 
-## 6. Synchroniser sa progression entre PC et Mobile
+## 6. Comptes utilisateurs, base de données Cloud Firestore & Mode Admin
 
-Votre statut par fiche (`À voir`, `En cours`, `Maîtrisée`), la maîtrise des flashcards et vos meilleurs scores au QCM sont sauvegardés localement dans le navigateur (`localStorage`).
-Pour transférer votre progression entre votre ordinateur et votre téléphone, utilisez les boutons **« Exporter JSON »** et **« Importer JSON »** disponibles en haut du tableau de bord.
+L'application est connectée au projet Firebase **`revisel3-mdo-iae`** (Authentication + Cloud Firestore) :
+
+- **Comptes étudiants (Promo)** : chaque étudiant peut créer son compte par **e-mail/mot de passe** ou se connecter en 1 clic via **Google**. Sa progression (statut des fiches, flashcards maîtrisées, meilleurs scores QCM) ainsi que ses **notes personnelles et passages surlignés** (`users/{uid}` et `users/{uid}/notes/{ficheId}`) sont privés et synchronisés en temps réel entre PC et mobile.
+- **Mode invité & export JSON** : le site reste consultable sans compte (sauvegarde locale `localStorage`, plus boutons **« Exporter JSON »** / **« Importer JSON »**). À la première connexion, la progression locale est fusionnée automatiquement avec le cloud.
+- **Mode Édition Admin (visible par toute la promo)** : réservé au compte administrateur vérifié (`baptiste.marliere@outlook.fr` + adresses autorisées dans `config/admins`). Depuis le site, l'Admin peut créer ou modifier en direct les fiches Markdown, flashcards et QCM (`fiches_overrides/{ficheId}`) ; toute modification est immédiatement visible par l'ensemble des visiteurs.

@@ -1,0 +1,791 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  BookOpen,
+  CheckSquare,
+  Download,
+  Eye,
+  FileText,
+  Layers,
+  Plus,
+  RotateCcw,
+  Save,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { Fiche, Flashcard, Matiere, QcmQuestion } from '../types';
+import { slugifyHeading } from '../lib/admonitions';
+import { exportFicheToMarkdown } from '../lib/ficheParser';
+import { RichMarkdown } from './RichMarkdown';
+
+interface FicheEditorModalProps {
+  open: boolean;
+  matieres: Matiere[];
+  initialFiche: Fiche | null;
+  defaultMatiereSlug?: string;
+  initialTab?: EditorTab;
+  isStaticOrigin: boolean;
+  onClose: () => void;
+  onSave: (draft: {
+    id: string;
+    slug: string;
+    sourcePath?: string;
+    titre: string;
+    matiere: string;
+    chapitre: string;
+    date_maj?: string;
+    duree_lecture: number;
+    mots_cles: string[];
+    statut: 'publie' | 'brouillon';
+    flashcards: Flashcard[];
+    qcm: QcmQuestion[];
+    body: string;
+    isCustom?: boolean;
+  }) => Promise<void>;
+  onResetToStatic?: (ficheId: string) => Promise<void>;
+  onDeleteFiche?: (ficheId: string) => Promise<void>;
+}
+
+export type EditorTab = 'infos' | 'cours' | 'flashcards' | 'qcm';
+
+const DEFAULT_BODY_TEMPLATE = `## L'essentiel en 5 points
+
+1. **Idée clé 1** : ...
+2. **Idée clé 2** : ...
+3. **Idée clé 3** : ...
+4. **Idée clé 4** : ...
+5. **Idée clé 5** : ...
+
+---
+
+## 1. Première partie
+
+:::definition Définition clé
+Rédige ici la définition exacte du cours.
+:::
+`;
+
+export function FicheEditorModal({
+  open,
+  matieres,
+  initialFiche,
+  defaultMatiereSlug,
+  initialTab = 'infos',
+  isStaticOrigin,
+  onClose,
+  onSave,
+  onResetToStatic,
+  onDeleteFiche,
+}: FicheEditorModalProps) {
+  const isEditing = Boolean(initialFiche);
+  const [tab, setTab] = useState<EditorTab>(initialTab);
+  const [showPreview, setShowPreview] = useState(true);
+
+  const [matiere, setMatiere] = useState(
+    initialFiche?.matiere || defaultMatiereSlug || matieres[0]?.slug || '',
+  );
+  const [chapitre, setChapitre] = useState(initialFiche?.chapitre || 'Chapitre 1');
+  const [titre, setTitre] = useState(initialFiche?.titre || '');
+  const [slug, setSlug] = useState(initialFiche?.slug || '');
+  const [slugEditedManually, setSlugEditedManually] = useState(Boolean(initialFiche));
+  const [dureeLecture, setDureeLecture] = useState(initialFiche?.duree_lecture || 10);
+  const [statut, setStatut] = useState<'publie' | 'brouillon'>(initialFiche?.statut || 'publie');
+  const [motsClesText, setMotsClesText] = useState(
+    initialFiche?.mots_cles.join(', ') || '',
+  );
+  const [body, setBody] = useState(initialFiche?.body || DEFAULT_BODY_TEMPLATE);
+  const [flashcards, setFlashcards] = useState<Flashcard[]>(initialFiche?.flashcards || []);
+  const [qcm, setQcm] = useState<QcmQuestion[]>(initialFiche?.qcm || []);
+
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const bodyRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setTab(initialTab);
+    setError(null);
+    setMatiere(initialFiche?.matiere || defaultMatiereSlug || matieres[0]?.slug || '');
+    setChapitre(initialFiche?.chapitre || 'Chapitre 1');
+    setTitre(initialFiche?.titre || '');
+    setSlug(initialFiche?.slug || '');
+    setSlugEditedManually(Boolean(initialFiche));
+    setDureeLecture(initialFiche?.duree_lecture || 10);
+    setStatut(initialFiche?.statut || 'publie');
+    setMotsClesText(initialFiche?.mots_cles.join(', ') || '');
+    setBody(initialFiche?.body || DEFAULT_BODY_TEMPLATE);
+    setFlashcards(initialFiche?.flashcards ? initialFiche.flashcards.map((c) => ({ ...c })) : []);
+    setQcm(
+      initialFiche?.qcm
+        ? initialFiche.qcm.map((q) => ({ ...q, options: [...q.options] }))
+        : [],
+    );
+  }, [open, initialFiche, defaultMatiereSlug, initialTab, matieres]);
+
+  if (!open) return null;
+
+  const computedSlug = isEditing ? initialFiche!.slug : slug || slugifyHeading(titre) || `fiche-${Date.now()}`;
+  const computedId = isEditing ? initialFiche!.id : `${matiere}-${computedSlug}`;
+
+  const insertSnippet = (snippet: string) => {
+    const el = bodyRef.current;
+    if (!el) {
+      setBody((prev) => `${prev}\n${snippet}`);
+      return;
+    }
+    const start = el.selectionStart ?? body.length;
+    const end = el.selectionEnd ?? body.length;
+    const next = `${body.slice(0, start)}${snippet}${body.slice(end)}`;
+    setBody(next);
+    window.requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + snippet.length, start + snippet.length);
+    });
+  };
+
+  const handleSave = async () => {
+    setError(null);
+    if (!titre.trim()) {
+      setError('Le titre de la fiche est obligatoire.');
+      setTab('infos');
+      return;
+    }
+    if (!matiere) {
+      setError('Sélectionne une matière.');
+      setTab('infos');
+      return;
+    }
+    if (!body.trim()) {
+      setError('Le contenu du cours ne peut pas être vide.');
+      setTab('cours');
+      return;
+    }
+
+    const keywords = motsClesText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    setSaving(true);
+    try {
+      await onSave({
+        id: computedId,
+        slug: computedSlug,
+        sourcePath: initialFiche?.sourcePath,
+        titre: titre.trim(),
+        matiere,
+        chapitre: chapitre.trim() || 'Chapitre',
+        date_maj: new Date().toISOString().slice(0, 10),
+        duree_lecture: Number(dureeLecture) || 10,
+        mots_cles: keywords.length > 0 ? keywords : [matiere],
+        statut,
+        flashcards: flashcards.filter((c) => c.recto.trim() && c.verso.trim()),
+        qcm: qcm.filter((q) => q.question.trim() && q.options.every((o) => o.trim())),
+        body,
+        isCustom: initialFiche?.isCustom,
+      });
+      onClose();
+    } catch (err) {
+      setError((err as Error).message || 'Erreur lors de la sauvegarde dans Firestore.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDownloadMd = () => {
+    const keywords = motsClesText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const md = exportFicheToMarkdown({
+      id: computedId,
+      slug: computedSlug,
+      sourcePath: `content/fiches/${matiere}/${computedSlug}.md`,
+      titre: titre.trim() || 'Sans titre',
+      matiere,
+      chapitre: chapitre.trim() || 'Chapitre',
+      date_maj: new Date().toISOString().slice(0, 10),
+      duree_lecture: Number(dureeLecture) || 10,
+      mots_cles: keywords.length > 0 ? keywords : [matiere],
+      statut,
+      auteurs: [],
+      headings: [],
+      flashcards,
+      qcm,
+      body,
+      searchText: '',
+    });
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${computedSlug}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleReset = async () => {
+    if (!initialFiche || !onResetToStatic) return;
+    if (!window.confirm('Restaurer cette fiche à sa version Git d’origine ? Les modifications en ligne seront supprimées.')) {
+      return;
+    }
+    setSaving(true);
+    try {
+      await onResetToStatic(initialFiche.id);
+      onClose();
+    } catch (err) {
+      setError((err as Error).message || 'Erreur lors de la restauration.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!initialFiche || !onDeleteFiche) return;
+    if (!window.confirm('Supprimer définitivement cette fiche du site ?')) return;
+    setSaving(true);
+    try {
+      await onDeleteFiche(initialFiche.id);
+      onClose();
+    } catch (err) {
+      setError((err as Error).message || 'Erreur lors de la suppression.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const addFlashcard = () => {
+    setFlashcards((prev) => [
+      ...prev,
+      {
+        id: `${computedId}-fc-${Date.now()}`,
+        recto: '',
+        verso: '',
+        tag: 'Notion',
+      },
+    ]);
+  };
+
+  const moveFlashcard = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= flashcards.length) return;
+    setFlashcards((prev) => {
+      const next = [...prev];
+      [next[idx], next[target]] = [next[target], next[idx]];
+      return next;
+    });
+  };
+
+  const addQuestion = () => {
+    setQcm((prev) => [
+      ...prev,
+      {
+        id: `${computedId}-q-${Date.now()}`,
+        question: '',
+        options: ['', '', '', ''],
+        reponse_index: 0,
+        explication: '',
+      },
+    ]);
+  };
+
+  return (
+    <div
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-2 sm:p-4 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="fiche-editor-title"
+    >
+      <div className="flex h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+        {/* Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+          <div>
+            <h2 id="fiche-editor-title" className="text-base font-bold text-slate-900 sm:text-lg dark:text-slate-50">
+              {isEditing ? `Modifier la fiche : ${initialFiche?.titre}` : 'Créer une nouvelle fiche'}
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Les modifications enregistrées sont immédiatement visibles par toute la promo.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer l'éditeur"
+            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Navigation onglets */}
+        <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 bg-slate-50 px-4 py-2 dark:border-slate-800 dark:bg-slate-950/60">
+          {(
+            [
+              { key: 'infos', label: 'Infos générales', Icon: FileText },
+              { key: 'cours', label: 'Cours Markdown', Icon: BookOpen },
+              { key: 'flashcards', label: `Flashcards (${flashcards.length})`, Icon: Layers },
+              { key: 'qcm', label: `QCM (${qcm.length})`, Icon: CheckSquare },
+            ] as const
+          ).map(({ key, label, Icon }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setTab(key)}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                tab === key
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* Contenu */}
+        <div className="flex-1 overflow-y-auto p-5">
+          {tab === 'infos' ? (
+            <div className="mx-auto grid max-w-3xl gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Matière *
+                </label>
+                <select
+                  value={matiere}
+                  disabled={isEditing}
+                  onChange={(e) => setMatiere(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                >
+                  {matieres.map((m) => (
+                    <option key={m.slug} value={m.slug}>
+                      {m.nom}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Titre complet de la fiche *
+                </label>
+                <input
+                  type="text"
+                  value={titre}
+                  onChange={(e) => {
+                    setTitre(e.target.value);
+                    if (!isEditing && !slugEditedManually) {
+                      setSlug(slugifyHeading(e.target.value));
+                    }
+                  }}
+                  placeholder="Ex. Chapitre 4 : La négociation collective"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Chapitre / Séance
+                </label>
+                <input
+                  type="text"
+                  value={chapitre}
+                  onChange={(e) => setChapitre(e.target.value)}
+                  placeholder="Ex. Chapitre 1"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Slug URL {isEditing ? '(verrouillé)' : ''}
+                </label>
+                <input
+                  type="text"
+                  disabled={isEditing}
+                  value={computedSlug}
+                  onChange={(e) => {
+                    setSlugEditedManually(true);
+                    setSlug(slugifyHeading(e.target.value));
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-900 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Durée de lecture (minutes)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={180}
+                  value={dureeLecture}
+                  onChange={(e) => setDureeLecture(Number(e.target.value))}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Visibilité
+                </label>
+                <select
+                  value={statut}
+                  onChange={(e) => setStatut(e.target.value as 'publie' | 'brouillon')}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                >
+                  <option value="publie">Publiée (visible par toute la promo)</option>
+                  <option value="brouillon">Brouillon (visible par l’Admin uniquement)</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Mots-clés (séparés par des virgules)
+                </label>
+                <input
+                  type="text"
+                  value={motsClesText}
+                  onChange={(e) => setMotsClesText(e.target.value)}
+                  placeholder="Design Thinking, Double Diamant, MVP"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {tab === 'cours' ? (
+            <div className="flex h-full flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { label: '+ Définition', snippet: '\n:::definition Titre\nDéfinition exacte.\n:::\n' },
+                    { label: '+ Formule', snippet: '\n:::formule Nom de la formule\n$$Formule$$\n\n- Variable : unité\n:::\n' },
+                    { label: '+ Vigilance', snippet: '\n:::vigilance Piège partiel\nPoint de vigilance.\n:::\n' },
+                    { label: '+ Exemple', snippet: '\n:::exemple Cas pratique\nIllustration.\n:::\n' },
+                    { label: '+ Auteur', snippet: '\n:::auteur Auteur / Arrêt\nApport clé.\n:::\n' },
+                    {
+                      label: '+ Tableau',
+                      snippet: '\n| Notion | Détail |\n| :--- | :--- |\n| Élément 1 | Description |\n',
+                    },
+                    {
+                      label: '+ Mermaid',
+                      snippet: '\n```mermaid\nflowchart LR\n  A["Étape 1"] --> B["Étape 2"]\n```\n',
+                    },
+                  ].map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => insertSnippet(item.snippet)}
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPreview((p) => !p)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200"
+                >
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  {showPreview ? 'Masquer l’aperçu' : 'Afficher l’aperçu'}
+                </button>
+              </div>
+
+              <div className={`grid flex-1 gap-4 ${showPreview ? 'lg:grid-cols-2' : 'grid-cols-1'}`}>
+                <textarea
+                  ref={bodyRef}
+                  value={body}
+                  onChange={(e) => setBody(e.target.value)}
+                  className="min-h-[380px] w-full rounded-xl border border-slate-200 bg-slate-50 p-3.5 font-mono text-xs leading-relaxed text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                />
+                {showPreview ? (
+                  <div className="max-h-[55vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
+                    <RichMarkdown markdown={body} />
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
+          {tab === 'flashcards' ? (
+            <div className="mx-auto max-w-4xl space-y-4">
+              <div className="flex items-center justify-between">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Les formules LaTeX <code className="font-mono">$...$</code> sont prises en charge sur le recto et le verso.
+                </p>
+                <button
+                  type="button"
+                  onClick={addFlashcard}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Ajouter une flashcard
+                </button>
+              </div>
+
+              {flashcards.map((fc, idx) => (
+                <div
+                  key={fc.id || idx}
+                  className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      Carte #{idx + 1}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => moveFlashcard(idx, -1)}
+                        disabled={idx === 0}
+                        className="rounded p-1 text-slate-500 hover:bg-slate-200 disabled:opacity-30 dark:hover:bg-slate-800"
+                        title="Monter"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveFlashcard(idx, 1)}
+                        disabled={idx === flashcards.length - 1}
+                        className="rounded p-1 text-slate-500 hover:bg-slate-200 disabled:opacity-30 dark:hover:bg-slate-800"
+                        title="Descendre"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFlashcards((prev) => prev.filter((_, i) => i !== idx))}
+                        className="rounded p-1 text-rose-600 hover:bg-rose-100 dark:text-rose-400 dark:hover:bg-rose-950/60"
+                        title="Supprimer cette carte"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-500">Tag</label>
+                      <input
+                        type="text"
+                        value={fc.tag}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setFlashcards((prev) =>
+                            prev.map((c, i) => (i === idx ? { ...c, tag: val } : c)),
+                          );
+                        }}
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-500">Recto (Question)</label>
+                      <textarea
+                        rows={2}
+                        value={fc.recto}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setFlashcards((prev) =>
+                            prev.map((c, i) => (i === idx ? { ...c, recto: val } : c)),
+                          );
+                        }}
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-500">Verso (Réponse)</label>
+                      <textarea
+                        rows={2}
+                        value={fc.verso}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setFlashcards((prev) =>
+                            prev.map((c, i) => (i === idx ? { ...c, verso: val } : c)),
+                          );
+                        }}
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          {tab === 'qcm' ? (
+            <div className="mx-auto max-w-4xl space-y-4">
+              <div className="flex items-center justify-between">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Sélectionne le bouton radio correspondant à la bonne réponse pour chaque question.
+                </p>
+                <button
+                  type="button"
+                  onClick={addQuestion}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Ajouter un QCM
+                </button>
+              </div>
+
+              {qcm.map((q, qIdx) => (
+                <div
+                  key={q.id || qIdx}
+                  className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      Question #{qIdx + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setQcm((prev) => prev.filter((_, i) => i !== qIdx))}
+                      className="rounded p-1 text-rose-600 hover:bg-rose-100 dark:text-rose-400 dark:hover:bg-rose-950/60"
+                      title="Supprimer cette question"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-500">Énoncé</label>
+                    <textarea
+                      rows={2}
+                      value={q.question}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setQcm((prev) =>
+                          prev.map((item, i) => (i === qIdx ? { ...item, question: val } : item)),
+                        );
+                      }}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <span className="block text-[11px] font-semibold text-slate-500">
+                      Propositions (coche la bonne réponse)
+                    </span>
+                    {q.options.map((opt, optIdx) => (
+                      <div key={optIdx} className="flex items-center gap-2">
+                        <input
+                          type="radio"
+                          name={`q-correct-${qIdx}`}
+                          checked={q.reponse_index === optIdx}
+                          onChange={() =>
+                            setQcm((prev) =>
+                              prev.map((item, i) =>
+                                i === qIdx ? { ...item, reponse_index: optIdx } : item,
+                              ),
+                            )
+                          }
+                        />
+                        <span className="w-4 text-xs font-bold text-slate-500">
+                          {String.fromCharCode(65 + optIdx)}.
+                        </span>
+                        <input
+                          type="text"
+                          value={opt}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setQcm((prev) =>
+                              prev.map((item, i) =>
+                                i === qIdx
+                                  ? {
+                                      ...item,
+                                      options: item.options.map((o, oi) => (oi === optIdx ? val : o)),
+                                    }
+                                  : item,
+                              ),
+                            );
+                          }}
+                          className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-500">Explication</label>
+                    <textarea
+                      rows={2}
+                      value={q.explication}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setQcm((prev) =>
+                          prev.map((item, i) => (i === qIdx ? { ...item, explication: val } : item)),
+                        );
+                      }}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        {/* Footer */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3 dark:border-slate-800 dark:bg-slate-950/80">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadMd}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Exporter .md
+            </button>
+            {isEditing && initialFiche?.isOverridden && isStaticOrigin && onResetToStatic ? (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleReset}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Restaurer version Git
+              </button>
+            ) : null}
+            {isEditing && onDeleteFiche ? (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleDelete}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Supprimer
+              </button>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {error ? (
+              <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">{error}</span>
+            ) : null}
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              Annuler
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleSave}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50"
+            >
+              <Save className="h-3.5 w-3.5" aria-hidden="true" />
+              {saving ? 'Publication…' : 'Enregistrer et publier'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

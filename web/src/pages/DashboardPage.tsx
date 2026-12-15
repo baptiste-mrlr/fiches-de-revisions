@@ -4,12 +4,16 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  Cloud,
   Download,
   FileText,
+  LogIn,
+  Plus,
   Sparkles,
   Upload,
 } from 'lucide-react';
 import type { ContentIndex, FicheStatutRevision } from '../types';
+import type { SyncState } from '../lib/storage';
 import { getMatiereColors, getMatiereIcon } from '../lib/palette';
 
 interface DashboardPageProps {
@@ -17,6 +21,11 @@ interface DashboardPageProps {
   getFicheStatus: (ficheId: string) => FicheStatutRevision;
   onExportProgress: () => void;
   onImportProgress: (file: File) => Promise<{ ok: boolean; message: string }>;
+  isSignedIn: boolean;
+  syncState: SyncState;
+  isAdmin: boolean;
+  onOpenAuth: () => void;
+  onOpenNewFiche: () => void;
 }
 
 export function DashboardPage({
@@ -24,6 +33,11 @@ export function DashboardPage({
   getFicheStatus,
   onExportProgress,
   onImportProgress,
+  isSignedIn,
+  syncState,
+  isAdmin,
+  onOpenAuth,
+  onOpenNewFiche,
 }: DashboardPageProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importFeedback, setImportFeedback] = useState<{ ok: boolean; message: string } | null>(null);
@@ -55,8 +69,40 @@ export function DashboardPage({
               Tableau de bord de révision
             </h1>
             <p className="max-w-2xl text-sm text-slate-600 dark:text-slate-400">
-              Accédez à vos fiches par UE et matière, entraînez-vous avec les flashcards et QCM de niveau partiel, et exportez chaque fiche au format PDF A4.
+              Accédez à vos fiches par UE et matière, entraînez-vous avec les flashcards et QCM de niveau partiel, prenez des notes privées et exportez chaque fiche au format PDF A4.
             </p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {isSignedIn ? (
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
+                  <Cloud className="h-3.5 w-3.5" aria-hidden="true" />
+                  {syncState === 'synced'
+                    ? 'Compte connecté · Progression et notes synchronisées'
+                    : syncState === 'error'
+                      ? 'Erreur de synchronisation cloud'
+                      : 'Synchronisation en cours…'}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenAuth}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-300"
+                >
+                  <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                  Créer un compte / Se connecter pour synchroniser PC &amp; mobile
+                </button>
+              )}
+
+              {isAdmin ? (
+                <button
+                  type="button"
+                  onClick={onOpenNewFiche}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Créer une fiche
+                </button>
+              ) : null}
+            </div>
           </div>
 
           <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:min-w-[290px] dark:border-slate-800 dark:bg-slate-950/60">

@@ -12,12 +12,14 @@ __pycache__/
 *.pyc
 *.pyo
 
-# Fichiers système & éditeurs
+# Fichiers système & éditeurs & Firebase cache
 .DS_Store
 Thumbs.db
 *.log
 .env
 .env.*
+.firebase/
+firebase-debug.log*
 
 # Supports de cours bruts des enseignants (non publiés sur GitHub par défaut)
 sources/**
