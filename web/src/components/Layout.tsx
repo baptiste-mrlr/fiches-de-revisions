@@ -14,21 +14,24 @@ import {
   Smartphone,
   User,
   UserCheck,
+  UserCog,
   WifiOff,
   X,
 } from 'lucide-react';
-import type { Fiche, Matiere } from '../types';
+import type { Fiche, Matiere, UserProfileInfo } from '../types';
 import { useAuth } from '../lib/auth';
 import type { SyncState } from '../lib/storage';
 import { ThemeToggle } from './ThemeToggle';
 import { SearchDialog } from './SearchDialog';
 import { MobileBottomNav } from './MobileBottomNav';
+import { UserAvatar, getFullDisplayName } from './UserAvatar';
 
 interface LayoutProps {
   children: ReactNode;
   fiches: Fiche[];
   matieres: Matiere[];
   resumeFiche: Fiche | null;
+  userProfile?: UserProfileInfo;
   syncState: SyncState;
   isStandalone: boolean;
   isOnline: boolean;
@@ -43,6 +46,7 @@ export function Layout({
   fiches,
   matieres,
   resumeFiche,
+  userProfile,
   syncState,
   isStandalone,
   isOnline,
@@ -104,14 +108,10 @@ export function Layout({
     };
   }, [accountMenuOpen]);
 
-  const displayLabel = user?.displayName?.trim() || user?.email?.split('@')[0] || 'Mon compte';
+  const displayLabel = getFullDisplayName(userProfile, user?.displayName, user?.email);
 
   const handleMobileAccountClick = () => {
-    if (!user) {
-      onOpenAuth();
-    } else {
-      setAccountMenuOpen((o) => !o);
-    }
+    setAccountMenuOpen((o) => !o);
   };
 
   return (
@@ -181,6 +181,13 @@ export function Layout({
                   aria-label="Menu du compte"
                   className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                 >
+                  <UserAvatar
+                    profile={userProfile}
+                    displayName={user.displayName}
+                    email={user.email}
+                    authPhotoUrl={user.photoURL}
+                    size="xs"
+                  />
                   {syncState === 'synced' ? (
                     <Cloud className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
                   ) : syncState === 'error' ? (
@@ -188,7 +195,6 @@ export function Layout({
                   ) : (
                     <RefreshCw className="h-3.5 w-3.5 animate-spin text-indigo-500" aria-hidden="true" />
                   )}
-                  <User className="h-3.5 w-3.5 sm:hidden" aria-hidden="true" />
                   <span className="max-w-[110px] truncate">{displayLabel}</span>
                   {isAdmin ? (
                     <span className="rounded-md bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
@@ -217,6 +223,15 @@ export function Layout({
                     </div>
 
                     <div className="mt-1 space-y-1">
+                      <Link
+                        to="/profil"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-indigo-50 hover:text-indigo-700 dark:text-slate-100 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-300"
+                      >
+                        <UserCog className="h-3.5 w-3.5 text-indigo-500" aria-hidden="true" />
+                        Mon profil &amp; statistiques
+                      </Link>
+
                       {isAdmin ? (
                         <button
                           type="button"
@@ -261,15 +276,25 @@ export function Layout({
                 ) : null}
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={onOpenAuth}
-                aria-label="Connexion ou création de compte"
-                className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
-              >
-                <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-                Connexion / Compte
-              </button>
+              <div className="hidden sm:flex items-center gap-1.5">
+                <Link
+                  to="/profil"
+                  aria-label="Mon profil et statistiques locales"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-700"
+                >
+                  <User className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden md:inline">Profil</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={onOpenAuth}
+                  aria-label="Connexion ou création de compte"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
+                >
+                  <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                  Connexion / Compte
+                </button>
+              </div>
             )}
 
             <ThemeToggle />
@@ -324,7 +349,7 @@ export function Layout({
       </footer>
 
       {/* Mobile account bottom-sheet when opened from MobileBottomNav */}
-      {user && accountMenuOpen ? (
+      {accountMenuOpen ? (
         <div
           className="no-print fixed inset-0 z-[65] flex items-end bg-slate-950/50 sm:hidden backdrop-blur-xs"
           onClick={(e) => {
@@ -336,14 +361,29 @@ export function Layout({
             className="w-full rounded-t-3xl border-t border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
             style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}
           >
-            <div className="mb-3 flex items-start justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
-              <div>
-                <p className="text-sm font-bold text-slate-900 dark:text-slate-100">{displayLabel}</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">{user.email}</p>
-                <p className="mt-1 flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
-                  <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  {syncState === 'synced' ? 'Synchronisé dans le cloud' : 'Synchronisation…'}
-                </p>
+            <div className="mb-3 flex items-start justify-between gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
+              <div className="flex min-w-0 items-center gap-3">
+                <UserAvatar
+                  profile={userProfile}
+                  displayName={user?.displayName}
+                  email={user?.email}
+                  authPhotoUrl={user?.photoURL}
+                  size="md"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
+                    {displayLabel}
+                  </p>
+                  <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                    {user?.email ?? 'Profil local (sans compte cloud)'}
+                  </p>
+                  {user ? (
+                    <p className="mt-0.5 flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
+                      <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      {syncState === 'synced' ? 'Synchronisé dans le cloud' : 'Synchronisation…'}
+                    </p>
+                  ) : null}
+                </div>
               </div>
               <button
                 type="button"
@@ -355,6 +395,39 @@ export function Layout({
               </button>
             </div>
             <div className="space-y-2">
+              {user ? (
+                <Link
+                  to="/profil"
+                  onClick={() => setAccountMenuOpen(false)}
+                  className="flex min-h-11 w-full items-center gap-2.5 rounded-xl bg-indigo-600 px-3.5 text-sm font-semibold text-white shadow-xs"
+                >
+                  <UserCog className="h-4 w-4" aria-hidden="true" />
+                  Ouvrir mon profil complet
+                </Link>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      onOpenAuth();
+                    }}
+                    className="flex min-h-11 w-full items-center gap-2.5 rounded-xl bg-indigo-600 px-3.5 text-sm font-semibold text-white shadow-xs"
+                  >
+                    <LogIn className="h-4 w-4" aria-hidden="true" />
+                    Se connecter / Créer un compte cloud
+                  </button>
+                  <Link
+                    to="/profil"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="flex min-h-11 w-full items-center gap-2.5 rounded-xl bg-slate-100 px-3.5 text-sm font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-100"
+                  >
+                    <UserCog className="h-4 w-4 text-indigo-500" aria-hidden="true" />
+                    Mon profil &amp; statistiques locales
+                  </Link>
+                </>
+              )}
+
               {!isStandalone ? (
                 <button
                   type="button"
@@ -394,17 +467,19 @@ export function Layout({
                   Gérer les accès Admin
                 </button>
               ) : null}
-              <button
-                type="button"
-                onClick={() => {
-                  setAccountMenuOpen(false);
-                  void logout();
-                }}
-                className="flex min-h-11 w-full items-center gap-2.5 rounded-xl bg-rose-50 px-3.5 text-sm font-semibold text-rose-600 dark:bg-rose-950/50 dark:text-rose-400"
-              >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-                Se déconnecter
-              </button>
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    void logout();
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2.5 rounded-xl bg-rose-50 px-3.5 text-sm font-semibold text-rose-600 dark:bg-rose-950/50 dark:text-rose-400"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  Se déconnecter
+                </button>
+              ) : null}
             </div>
           </div>
         </div>

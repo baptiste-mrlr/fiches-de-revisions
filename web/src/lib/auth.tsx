@@ -8,17 +8,22 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  EmailAuthProvider,
   createUserWithEmailAndPassword,
+  deleteUser,
   onAuthStateChanged,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
   updateProfile,
   type User,
 } from 'firebase/auth';
-import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, onSnapshot, setDoc } from 'firebase/firestore';
 import { auth, db, googleProvider, PRIMARY_ADMIN_EMAIL } from './firebase';
 
 interface AuthContextValue {
@@ -28,6 +33,7 @@ interface AuthContextValue {
   isAdmin: boolean;
   needsAdminEmailVerification: boolean;
   adminEmails: string[];
+  authProviders: string[];
   signInEmail: (email: string, password: string) => Promise<void>;
   signUpEmail: (email: string, password: string, displayName: string) => Promise<void>;
   signInGoogle: () => Promise<void>;
@@ -35,6 +41,9 @@ interface AuthContextValue {
   resendAdminVerification: () => Promise<void>;
   refreshUserToken: () => Promise<void>;
   updateAdminEmails: (emails: string[]) => Promise<void>;
+  updateAuthDisplayName: (displayName: string) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  deleteAccount: (currentPassword?: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -55,6 +64,8 @@ export function translateFirebaseAuthError(error: unknown): string {
       return 'Un compte existe déjà avec cette adresse e-mail.';
     case 'auth/weak-password':
       return 'Le mot de passe doit contenir au moins 6 caractères.';
+    case 'auth/requires-recent-login':
+      return 'Par sécurité, reconnecte-toi puis réessaie cette action sensible.';
     case 'auth/too-many-requests':
       return 'Trop de tentatives. Réessayez dans quelques minutes.';
     case 'auth/popup-closed-by-user':
@@ -125,6 +136,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const isAdmin = isPrimaryAdmin || isSecondaryAdmin;
 
+  const authProviders = useMemo(
+    () => user?.providerData.map((p) => p.providerId).filter(Boolean) ?? [],
+    [user],
+  );
+
   const signInEmail = useCallback(async (email: string, password: string) => {
     await signInWithEmailAndPassword(auth, email.trim(), password);
   }, []);
@@ -182,6 +198,63 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [isPrimaryAdmin],
   );
 
+  const updateAuthDisplayName = useCallback(async (displayName: string) => {
+    if (!auth.currentUser) return;
+    const clean = displayName.trim().slice(0, 100);
+    await updateProfile(auth.currentUser, { displayName: clean });
+    await auth.currentUser.reload();
+    setUser({ ...auth.currentUser } as User);
+  }, []);
+
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    const current = auth.currentUser;
+    if (!current || !current.email) {
+      throw new Error('Aucun compte actif avec adresse e-mail.');
+    }
+    const credential = EmailAuthProvider.credential(current.email, currentPassword);
+    await reauthenticateWithCredential(current, credential);
+    await updatePassword(current, newPassword);
+  }, []);
+
+  const deleteAccount = useCallback(async (currentPassword?: string) => {
+    const current = auth.currentUser;
+    if (!current) {
+      throw new Error('Aucun compte connecté.');
+    }
+    const providers = current.providerData.map((p) => p.providerId);
+    if (providers.includes('password') && current.email) {
+      if (!currentPassword) {
+        throw new Error('Saisis ton mot de passe actuel pour confirmer la suppression.');
+      }
+      const credential = EmailAuthProvider.credential(current.email, currentPassword);
+      await reauthenticateWithCredential(current, credential);
+    } else if (providers.includes('google.com')) {
+      await reauthenticateWithPopup(current, googleProvider);
+    }
+
+    const uid = current.uid;
+    const notesSnap = await getDocs(collection(db, 'users', uid, 'notes'));
+    await Promise.all(notesSnap.docs.map((noteDoc) => deleteDoc(noteDoc.ref)));
+    await deleteDoc(doc(db, 'users', uid));
+
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('revisel3')) {
+          keysToRemove.push(key);
+        }
+      }
+      for (const k of keysToRemove) {
+        localStorage.removeItem(k);
+      }
+    } catch {
+      // Ignore storage failures
+    }
+
+    await deleteUser(current);
+  }, []);
+
   const logout = useCallback(async () => {
     await signOut(auth);
   }, []);
@@ -194,6 +267,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAdmin,
       needsAdminEmailVerification,
       adminEmails,
+      authProviders,
       signInEmail,
       signUpEmail,
       signInGoogle,
@@ -201,6 +275,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       resendAdminVerification,
       refreshUserToken,
       updateAdminEmails,
+      updateAuthDisplayName,
+      changePassword,
+      deleteAccount,
       logout,
     }),
     [
@@ -210,6 +287,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAdmin,
       needsAdminEmailVerification,
       adminEmails,
+      authProviders,
       signInEmail,
       signUpEmail,
       signInGoogle,
@@ -217,6 +295,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       resendAdminVerification,
       refreshUserToken,
       updateAdminEmails,
+      updateAuthDisplayName,
+      changePassword,
+      deleteAccount,
       logout,
     ],
   );

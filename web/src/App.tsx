@@ -15,6 +15,7 @@ import { FicheEditorModal, type EditorTab } from './components/FicheEditorModal'
 import { DashboardPage } from './pages/DashboardPage';
 import { MatierePage } from './pages/MatierePage';
 import { FichePage } from './pages/FichePage';
+import { ProfilePage } from './pages/ProfilePage';
 
 const baseContentIndex = rawIndex as ContentIndex;
 
@@ -27,8 +28,11 @@ function AppShell() {
     setFicheStatus,
     recordQcmScore,
     setFlashcardStatus,
+    updateProfileInfo,
+    recordStudyActivity,
     exportProgressJson,
     importProgressJson,
+    resetProgress,
   } = useProgress(user);
 
   const {
@@ -94,6 +98,7 @@ function AppShell() {
         fiches={contentIndex.fiches}
         matieres={contentIndex.matieres}
         resumeFiche={fallbackResumeFiche}
+        userProfile={progress.profile}
         syncState={syncState}
         isStandalone={isStandalone}
         isOnline={isOnline}
@@ -149,6 +154,25 @@ function AppShell() {
                 isAdmin={isAdmin}
                 onEditFiche={openEditFiche}
                 onOpenAuth={() => setAuthModalOpen(true)}
+                onRecordStudyActivity={recordStudyActivity}
+              />
+            }
+          />
+          <Route
+            path="/profil"
+            element={
+              <ProfilePage
+                index={contentIndex}
+                progress={progress}
+                syncState={syncState}
+                getFicheStatus={getFicheStatus}
+                onUpdateProfile={updateProfileInfo}
+                onExportProgress={exportProgressJson}
+                onImportProgress={importProgressJson}
+                onResetProgress={resetProgress}
+                onOpenAuth={() => setAuthModalOpen(true)}
+                onOpenNewFiche={() => openNewFiche()}
+                onOpenAdminEmails={() => setAdminEmailsOpen(true)}
               />
             }
           />

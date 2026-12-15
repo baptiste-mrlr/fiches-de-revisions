@@ -47,6 +47,7 @@ interface FichePageProps {
   isAdmin: boolean;
   onEditFiche: (fiche: Fiche, initialTab?: EditorTab) => void;
   onOpenAuth: () => void;
+  onRecordStudyActivity?: () => void;
 }
 
 type TabKey = 'cours' | 'flashcards' | 'qcm' | 'notes';
@@ -65,6 +66,7 @@ export function FichePage({
   isAdmin,
   onEditFiche,
   onOpenAuth,
+  onRecordStudyActivity,
 }: FichePageProps) {
   const { matiereSlug, ficheSlug } = useParams();
   const { user } = useAuth();
@@ -114,13 +116,17 @@ export function FichePage({
     notes: null,
   });
 
-  // Record last visited fiche + reset to Cours tab when changing fiche
+  const recordActivityRef = useRef(onRecordStudyActivity);
+  recordActivityRef.current = onRecordStudyActivity;
+
+  // Record last visited fiche + daily study activity + reset to Cours tab when changing fiche
   useEffect(() => {
     setActiveTab('cours');
     setZenMode(false);
     setMobileTocSheetOpen(false);
     if (fiche) {
       recordRecentFiche(fiche);
+      recordActivityRef.current?.();
       if (fiche.headings[0]) {
         setActiveHeadingId(fiche.headings[0].id);
       }

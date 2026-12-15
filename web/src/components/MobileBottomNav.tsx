@@ -21,6 +21,7 @@ export function MobileBottomNav({
   const { pathname } = useLocation();
   const isHome = pathname === '/';
   const isStudy = pathname.startsWith('/matiere/');
+  const isProfile = pathname === '/profil';
 
   const resumeTo = resumeFiche
     ? `/matiere/${resumeFiche.matiere}/${resumeFiche.slug}`
@@ -69,7 +70,11 @@ export function MobileBottomNav({
         <button
           type="button"
           onClick={onOpenAccount}
-          className="relative flex h-full flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-slate-500 transition hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+          className={`relative flex h-full flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${
+            isProfile
+              ? 'text-indigo-600 dark:text-indigo-400'
+              : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+          }`}
         >
           <span className="relative">
             <User className="h-5 w-5" aria-hidden="true" />

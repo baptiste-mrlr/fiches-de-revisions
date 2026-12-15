@@ -112,10 +112,38 @@ export interface QcmBestScore {
   updatedAt: string;
 }
 
+export type AvatarColor =
+  | 'indigo'
+  | 'violet'
+  | 'emerald'
+  | 'amber'
+  | 'rose'
+  | 'sky'
+  | 'teal'
+  | 'orange';
+
+export type ParcoursL3 = 'formation_initiale' | 'alternance' | 'formation_continue';
+
+export interface UserProfileInfo {
+  firstName?: string;
+  lastName?: string;
+  avatarColor?: AvatarColor;
+  avatarEmoji?: string;
+  photoDataUrl?: string;
+  parcours?: ParcoursL3;
+  tdGroup?: string;
+  entreprise?: string;
+  targetGrade?: number;
+  examDate?: string;
+  bio?: string;
+}
+
 export interface UserProgress {
   version: 1;
   ficheStatus: Record<string, FicheStatutRevision>;
   qcmScores: Record<string, QcmBestScore>;
   flashcardStatus: Record<string, FlashcardStatut>;
+  profile?: UserProfileInfo;
+  studyDates?: string[];
   updatedAt: string;
 }
