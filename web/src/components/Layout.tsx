@@ -54,6 +54,7 @@ export function Layout({
   const [searchOpen, setSearchOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const mobileMenuRef = useRef<HTMLDivElement | null>(null);
   const { pathname } = useLocation();
   const {
     user,
@@ -85,9 +86,15 @@ export function Layout({
   useEffect(() => {
     if (!accountMenuOpen) return;
     const onPointerDown = (e: MouseEvent | TouchEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setAccountMenuOpen(false);
+      const target = e.target as Node;
+      if (menuRef.current?.contains(target) || mobileMenuRef.current?.contains(target)) {
+        return;
       }
+      // On mobile (desktop dropdown hidden via sm:block), the dark backdrop onClick handles closing cleanly
+      if (!menuRef.current || menuRef.current.offsetParent === null) {
+        return;
+      }
+      setAccountMenuOpen(false);
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('touchstart', onPointerDown);
@@ -319,13 +326,15 @@ export function Layout({
       {/* Mobile account bottom-sheet when opened from MobileBottomNav */}
       {user && accountMenuOpen ? (
         <div
-          className="no-print fixed inset-0 z-40 flex items-end bg-slate-950/50 sm:hidden backdrop-blur-xs"
-          onClick={() => setAccountMenuOpen(false)}
+          className="no-print fixed inset-0 z-[65] flex items-end bg-slate-950/50 sm:hidden backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAccountMenuOpen(false);
+          }}
         >
           <div
+            ref={mobileMenuRef}
             className="w-full rounded-t-3xl border-t border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
             style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex items-start justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
               <div>
