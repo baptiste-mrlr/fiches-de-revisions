@@ -188,60 +188,59 @@ export function FlashcardsDeck({ cards, flashcardStatus, onSetStatus }: Flashcar
               <InlineMarkdown content={flipped ? currentCard.verso : currentCard.recto} />
             </div>
 
-            <div className="flex w-full items-center justify-between text-xs text-slate-400">
-              <span>Cliquer / toucher ou appuyer sur Espace pour retourner</span>
+            <div className="flex w-full items-center justify-between gap-2 text-xs text-slate-400">
+              <span>
+                <span className="hidden sm:inline">Cliquer / toucher ou appuyer sur Espace pour retourner</span>
+                <span className="sm:hidden">Toucher la carte pour retourner</span>
+              </span>
               {flashcardStatus[currentCard.id] === 'maitrise' ? (
-                <span className="font-semibold text-emerald-600 dark:text-emerald-400">✓ Maîtrisée</span>
+                <span className="shrink-0 font-semibold text-emerald-600 dark:text-emerald-400">✓ Maîtrisée</span>
               ) : (
-                <span className="font-medium text-amber-600 dark:text-amber-400">À revoir</span>
+                <span className="shrink-0 font-medium text-amber-600 dark:text-amber-400">À revoir</span>
               )}
             </div>
           </button>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={goPrev}
-                disabled={safeIndex === 0}
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                Précédente
-              </button>
-              <button
-                type="button"
-                onClick={goNext}
-                disabled={safeIndex >= filteredCards.length - 1}
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                Suivante
-                <ChevronRight className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
+          <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
+            <button
+              type="button"
+              onClick={goPrev}
+              disabled={safeIndex === 0}
+              className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              Précédente
+            </button>
+            <button
+              type="button"
+              onClick={goNext}
+              disabled={safeIndex >= filteredCards.length - 1}
+              className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-40 sm:mr-auto dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Suivante
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </button>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onSetStatus(currentCard.id, 'a_revoir');
-                  if (safeIndex < filteredCards.length - 1) goNext();
-                }}
-                className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
-              >
-                À revoir
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onSetStatus(currentCard.id, 'maitrise');
-                  if (safeIndex < filteredCards.length - 1) goNext();
-                }}
-                className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
-              >
-                Je maîtrise
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onSetStatus(currentCard.id, 'a_revoir');
+                if (safeIndex < filteredCards.length - 1) goNext();
+              }}
+              className="min-h-11 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
+            >
+              À revoir
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onSetStatus(currentCard.id, 'maitrise');
+                if (safeIndex < filteredCards.length - 1) goNext();
+              }}
+              className="min-h-11 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-700"
+            >
+              Je maîtrise
+            </button>
           </div>
         </div>
       )}

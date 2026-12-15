@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import mermaid from 'mermaid';
+import { Maximize2, X } from 'lucide-react';
 import { useResolvedColorScheme } from '../lib/theme';
 
 interface MermaidDiagramProps {
@@ -12,6 +13,7 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
   const scheme = useResolvedColorScheme();
   const [svg, setSvg] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,6 +45,15 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
     };
   }, [chart, safeId, scheme]);
 
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExpanded(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [expanded]);
+
   if (error) {
     return (
       <div className="mermaid-container my-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
@@ -53,15 +64,66 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
   }
 
   return (
-    <div
-      className="mermaid-container my-5 flex justify-center overflow-x-auto rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900/70"
-      aria-label="Diagramme conceptuel"
-    >
-      {svg ? (
-        <div className="max-w-full [&>svg]:h-auto [&>svg]:max-w-full" dangerouslySetInnerHTML={{ __html: svg }} />
-      ) : (
-        <div className="py-6 text-xs text-slate-400">Chargement du schéma…</div>
-      )}
-    </div>
+    <>
+      <div
+        className="mermaid-container relative my-5 rounded-xl border border-slate-200 bg-white p-3 pt-10 shadow-xs sm:p-4 sm:pt-4 dark:border-slate-800 dark:bg-slate-900/70"
+        aria-label="Diagramme conceptuel"
+      >
+        {svg ? (
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            aria-label="Agrandir le schéma"
+            className="no-print absolute top-2 right-2 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-slate-600 shadow-xs transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-300 dark:hover:bg-slate-700"
+          >
+            <Maximize2 className="h-3 w-3" aria-hidden="true" />
+            Agrandir
+          </button>
+        ) : null}
+
+        <div className="flex justify-center overflow-x-auto">
+          {svg ? (
+            <div
+              className="max-w-full [&>svg]:h-auto [&>svg]:max-w-full"
+              dangerouslySetInnerHTML={{ __html: svg }}
+            />
+          ) : (
+            <div className="py-6 text-xs text-slate-400">Chargement du schéma…</div>
+          )}
+        </div>
+      </div>
+
+      {expanded && svg ? (
+        <div
+          className="no-print fixed inset-0 z-50 flex flex-col bg-slate-950/85 p-3 sm:p-6 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Vue agrandie du schéma"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setExpanded(false);
+          }}
+        >
+          <div className="mb-3 flex items-center justify-between text-white">
+            <span className="text-xs font-semibold sm:text-sm">
+              Schéma agrandi — fais glisser horizontalement pour explorer
+            </span>
+            <button
+              type="button"
+              onClick={() => setExpanded(false)}
+              aria-label="Fermer la vue agrandie"
+              className="rounded-xl bg-white/15 p-2 text-white hover:bg-white/25"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="flex-1 overflow-auto rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+            <div
+              className="min-w-max [&>svg]:h-auto [&>svg]:min-w-[680px]"
+              dangerouslySetInnerHTML={{ __html: svg }}
+            />
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }

@@ -71,6 +71,7 @@ export function FichePage({
   const [highlightSavedFeedback, setHighlightSavedFeedback] = useState(false);
 
   const articleRef = useRef<HTMLElement | null>(null);
+  const mobileTocRef = useRef<HTMLDetailsElement | null>(null);
   const {
     note,
     savingState,
@@ -209,16 +210,39 @@ export function FichePage({
       </div>
 
       {/* Fil d'Ariane + Barre d'actions */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-3">
-        <Link
-          to={`/matiere/${matiere.slug}`}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          {matiere.nomCourt}
-        </Link>
+      <div className="no-print flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            to={`/matiere/${matiere.slug}`}
+            className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            {matiere.nomCourt}
+          </Link>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2 sm:hidden">
+            {isAdmin ? (
+              <button
+                type="button"
+                onClick={() => onEditFiche(fiche, 'cours')}
+                className="inline-flex min-h-9 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs"
+              >
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                Modifier
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+              PDF
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 sm:gap-2.5">
           <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
             <input
               type="checkbox"
@@ -241,7 +265,7 @@ export function FichePage({
             <button
               type="button"
               onClick={() => onEditFiche(fiche, 'cours')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
             >
               <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
               Modifier la fiche
@@ -250,7 +274,7 @@ export function FichePage({
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <Printer className="h-4 w-4" aria-hidden="true" />
             Imprimer / PDF
@@ -404,24 +428,30 @@ export function FichePage({
           <div className="min-w-0 space-y-6">
             {/* Sommaire repliable mobile */}
             {fiche.headings.length > 0 ? (
-              <details className="no-print rounded-xl border border-slate-200 bg-white p-3.5 lg:hidden dark:border-slate-800 dark:bg-slate-900">
+              <details
+                ref={mobileTocRef}
+                className="no-print rounded-xl border border-slate-200 bg-white p-3.5 lg:hidden dark:border-slate-800 dark:bg-slate-900"
+              >
                 <summary className="flex cursor-pointer items-center justify-between text-sm font-semibold text-slate-800 dark:text-slate-100">
                   <span className="inline-flex items-center gap-2">
                     <ListTree className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-                    Sommaire de la fiche
+                    Sommaire de la fiche ({fiche.headings.length})
                   </span>
                   <ChevronDown className="h-4 w-4 text-slate-400" aria-hidden="true" />
                 </summary>
-                <nav aria-label="Sommaire mobile" className="mt-3 space-y-1 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                <nav aria-label="Sommaire mobile" className="mt-3 max-h-72 space-y-1 overflow-y-auto border-t border-slate-100 pt-2.5 dark:border-slate-800">
                   {fiche.headings.map((h) => (
                     <a
                       key={h.id}
                       href={`#${h.id}`}
                       onClick={(e) => {
                         e.preventDefault();
+                        if (mobileTocRef.current) {
+                          mobileTocRef.current.open = false;
+                        }
                         document.getElementById(h.id)?.scrollIntoView({ behavior: 'smooth' });
                       }}
-                      className={`block rounded-lg py-1 text-xs transition hover:text-indigo-600 dark:hover:text-indigo-400 ${
+                      className={`block rounded-lg py-1.5 text-xs transition hover:text-indigo-600 dark:hover:text-indigo-400 ${
                         h.level === 2 ? 'font-semibold text-slate-800 dark:text-slate-200' : 'pl-3 text-slate-600 dark:text-slate-400'
                       }`}
                     >

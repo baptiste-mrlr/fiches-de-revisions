@@ -31,6 +31,20 @@ html {
   accent-color: var(--accent-tab);
 }
 
+body {
+  overflow-x: clip;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Prevent forced iOS Safari auto-zoom when focusing inputs/selects/textareas */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 /* Native Modal Dialog scroll containment (prevent-page-scroll-under-modal-dialog) */
 dialog:modal {
   overscroll-behavior: contain;
@@ -105,6 +119,17 @@ dialog[open] {
 }
 
 /* Prose / KaTeX spacing refinements */
+.fiche-prose,
+.admonition-card {
+  overflow-wrap: break-word;
+}
+
+.table-wrapper th,
+.table-wrapper td {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
 .fiche-prose h2 {
   scroll-margin-top: 5.5rem;
 }
@@ -114,6 +139,7 @@ dialog[open] {
 }
 
 .katex-display {
+  max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
   padding-block: 0.35rem;

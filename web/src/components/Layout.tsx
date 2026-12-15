@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -11,7 +11,10 @@ import {
   RefreshCw,
   Search,
   Shield,
+  Smartphone,
+  User,
   UserCheck,
+  WifiOff,
 } from 'lucide-react';
 import type { Fiche, Matiere } from '../types';
 import { useAuth } from '../lib/auth';
@@ -24,9 +27,12 @@ interface LayoutProps {
   fiches: Fiche[];
   matieres: Matiere[];
   syncState: SyncState;
+  isStandalone: boolean;
+  isOnline: boolean;
   onOpenAuth: () => void;
   onOpenNewFiche: () => void;
   onOpenAdminEmails: () => void;
+  onOpenInstallApp: () => void;
 }
 
 export function Layout({
@@ -34,12 +40,16 @@ export function Layout({
   fiches,
   matieres,
   syncState,
+  isStandalone,
+  isOnline,
   onOpenAuth,
   onOpenNewFiche,
   onOpenAdminEmails,
+  onOpenInstallApp,
 }: LayoutProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const { pathname } = useLocation();
   const {
     user,
@@ -68,40 +78,68 @@ export function Layout({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+    };
+  }, [accountMenuOpen]);
+
   const displayLabel = user?.displayName?.trim() || user?.email?.split('@')[0] || 'Mon compte';
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="no-print sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/85">
-        <div className="mx-auto flex h-15 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+      <header className="no-print sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/90">
+        <div className="mx-auto flex h-14 sm:h-15 max-w-6xl items-center justify-between gap-2 px-3 sm:px-6">
           <Link
             to="/"
-            className="flex items-center gap-2.5 font-bold tracking-tight text-slate-900 dark:text-slate-50"
+            className="flex min-w-0 items-center gap-2 font-bold tracking-tight text-slate-900 dark:text-slate-50"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
-              <GraduationCap className="h-5 w-5" aria-hidden="true" />
+            <span className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
+              <GraduationCap className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
             </span>
-            <span className="flex flex-col leading-tight">
-              <span className="text-sm sm:text-base">Fiches de révisions L3 MDO</span>
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="truncate text-[13px] sm:text-base">Fiches de révisions L3 MDO</span>
+              <span className="truncate text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 IAE de Valenciennes
               </span>
             </span>
           </Link>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm text-slate-600 transition hover:border-indigo-300 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-indigo-700"
+              aria-label="Rechercher une notion"
+              className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 sm:px-3 sm:py-1.5 text-sm text-slate-600 transition hover:border-indigo-300 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-indigo-700"
             >
-              <Search className="h-4 w-4 text-slate-400" aria-hidden="true" />
+              <Search className="h-4 w-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
               <span className="hidden md:inline">Rechercher une notion…</span>
-              <span className="md:hidden">Rechercher</span>
-              <kbd className="hidden rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500 md:inline dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+              <kbd className="hidden rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500 lg:inline dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
                 Ctrl K
               </kbd>
             </button>
+
+            {!isStandalone ? (
+              <button
+                type="button"
+                onClick={onOpenInstallApp}
+                title="Installer l’application mobile"
+                aria-label="Installer l’application mobile"
+                className="inline-flex h-9 w-9 lg:h-auto lg:w-auto items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white lg:px-3 lg:py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-700"
+              >
+                <Smartphone className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                <span className="hidden lg:inline">Installer l’app</span>
+              </button>
+            ) : null}
 
             {isAdmin ? (
               <button
@@ -115,11 +153,12 @@ export function Layout({
             ) : null}
 
             {user ? (
-              <div className="relative">
+              <div className="relative" ref={menuRef}>
                 <button
                   type="button"
                   onClick={() => setAccountMenuOpen((o) => !o)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  aria-label="Menu du compte"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                 >
                   {syncState === 'synced' ? (
                     <Cloud className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
@@ -128,7 +167,8 @@ export function Layout({
                   ) : (
                     <RefreshCw className="h-3.5 w-3.5 animate-spin text-indigo-500" aria-hidden="true" />
                   )}
-                  <span className="max-w-[110px] truncate">{displayLabel}</span>
+                  <User className="h-3.5 w-3.5 sm:hidden" aria-hidden="true" />
+                  <span className="hidden sm:inline max-w-[100px] truncate">{displayLabel}</span>
                   {isAdmin ? (
                     <span className="rounded-md bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
                       Admin
@@ -156,6 +196,20 @@ export function Layout({
                     </div>
 
                     <div className="mt-1 space-y-1">
+                      {!isStandalone ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAccountMenuOpen(false);
+                            onOpenInstallApp();
+                          }}
+                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 lg:hidden dark:text-slate-200 dark:hover:bg-slate-800"
+                        >
+                          <Smartphone className="h-3.5 w-3.5 text-indigo-500" aria-hidden="true" />
+                          Installer l’application mobile
+                        </button>
+                      ) : null}
+
                       {isAdmin ? (
                         <button
                           type="button"
@@ -203,17 +257,27 @@ export function Layout({
               <button
                 type="button"
                 onClick={onOpenAuth}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
+                aria-label="Connexion ou création de compte"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-2.5 sm:px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
               >
                 <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Connexion / Compte</span>
-                <span className="sm:hidden">Connexion</span>
+                <span className="sm:hidden">Compte</span>
               </button>
             )}
 
             <ThemeToggle />
           </div>
         </div>
+
+        {!isOnline ? (
+          <div className="border-t border-slate-200 bg-slate-100 px-4 py-1.5 text-center text-[11px] font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+            <span className="inline-flex items-center gap-1.5">
+              <WifiOff className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              Mode hors-ligne actif : tes fiches restent consultables et seront resynchronisées dès le retour du réseau.
+            </span>
+          </div>
+        ) : null}
 
         {needsAdminEmailVerification ? (
           <div className="border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200">
@@ -247,9 +311,9 @@ export function Layout({
         ) : null}
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-3.5 py-5 sm:px-6 sm:py-8">{children}</main>
 
-      <footer className="no-print border-t border-slate-200 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+      <footer className="no-print border-t border-slate-200 px-4 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
         Fiches de révisions L3 MDO — IAE de Valenciennes · Synchronisation cloud &amp; export A4
       </footer>
 

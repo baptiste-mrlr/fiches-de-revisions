@@ -5,9 +5,11 @@ import type { ContentIndex, Fiche } from './types';
 import { AuthProvider, useAuth } from './lib/auth';
 import { useProgress } from './lib/storage';
 import { useCloudFiches } from './lib/cloudFiches';
+import { usePwaInstall } from './lib/pwa';
 import { Layout } from './components/Layout';
 import { AuthModal } from './components/AuthModal';
 import { AdminEmailsModal } from './components/AdminEmailsModal';
+import { InstallAppModal } from './components/InstallAppModal';
 import { FicheEditorModal, type EditorTab } from './components/FicheEditorModal';
 import { DashboardPage } from './pages/DashboardPage';
 import { MatierePage } from './pages/MatierePage';
@@ -36,8 +38,19 @@ function AppShell() {
     deleteFiche,
   } = useCloudFiches(baseContentIndex, isAdmin, user?.email);
 
+  const {
+    canPromptInstall,
+    isStandalone,
+    isIos,
+    isOnline,
+    bannerDismissed,
+    promptNativeInstall,
+    dismissBanner,
+  } = usePwaInstall();
+
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [adminEmailsOpen, setAdminEmailsOpen] = useState(false);
+  const [installModalOpen, setInstallModalOpen] = useState(false);
   const [editorState, setEditorState] = useState<{
     open: boolean;
     fiche: Fiche | null;
@@ -62,15 +75,28 @@ function AppShell() {
     });
   };
 
+  const handleInstallClick = () => {
+    if (canPromptInstall) {
+      void promptNativeInstall().then((accepted) => {
+        if (!accepted) setInstallModalOpen(true);
+      });
+    } else {
+      setInstallModalOpen(true);
+    }
+  };
+
   return (
     <HashRouter>
       <Layout
         fiches={contentIndex.fiches}
         matieres={contentIndex.matieres}
         syncState={syncState}
+        isStandalone={isStandalone}
+        isOnline={isOnline}
         onOpenAuth={() => setAuthModalOpen(true)}
         onOpenNewFiche={() => openNewFiche()}
         onOpenAdminEmails={() => setAdminEmailsOpen(true)}
+        onOpenInstallApp={handleInstallClick}
       >
         <Routes>
           <Route
@@ -84,8 +110,11 @@ function AppShell() {
                 isSignedIn={Boolean(user)}
                 syncState={syncState}
                 isAdmin={isAdmin}
+                showInstallBanner={!isStandalone && !bannerDismissed}
                 onOpenAuth={() => setAuthModalOpen(true)}
                 onOpenNewFiche={() => openNewFiche()}
+                onOpenInstallApp={handleInstallClick}
+                onDismissInstallBanner={dismissBanner}
               />
             }
           />
@@ -124,6 +153,13 @@ function AppShell() {
 
       <AuthModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} />
       <AdminEmailsModal open={adminEmailsOpen} onClose={() => setAdminEmailsOpen(false)} />
+      <InstallAppModal
+        open={installModalOpen}
+        onClose={() => setInstallModalOpen(false)}
+        isIos={isIos}
+        canPromptInstall={canPromptInstall}
+        onPromptNative={promptNativeInstall}
+      />
 
       {isAdmin ? (
         <FicheEditorModal

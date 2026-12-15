@@ -107,3 +107,15 @@ L'application est connectée au projet Firebase **`revisel3-mdo-iae`** (Authenti
 - **Comptes étudiants (Promo)** : chaque étudiant peut créer son compte par **e-mail/mot de passe** ou se connecter en 1 clic via **Google**. Sa progression (statut des fiches, flashcards maîtrisées, meilleurs scores QCM) ainsi que ses **notes personnelles et passages surlignés** (`users/{uid}` et `users/{uid}/notes/{ficheId}`) sont privés et synchronisés en temps réel entre PC et mobile.
 - **Mode invité & export JSON** : le site reste consultable sans compte (sauvegarde locale `localStorage`, plus boutons **« Exporter JSON »** / **« Importer JSON »**). À la première connexion, la progression locale est fusionnée automatiquement avec le cloud.
 - **Mode Édition Admin (visible par toute la promo)** : réservé au compte administrateur vérifié (`baptiste.marliere@outlook.fr` + adresses autorisées dans `config/admins`). Depuis le site, l'Admin peut créer ou modifier en direct les fiches Markdown, flashcards et QCM (`fiches_overrides/{ficheId}`) ; toute modification est immédiatement visible par l'ensemble des visiteurs.
+
+---
+
+## 7. Application mobile installable & mode hors-ligne (PWA)
+
+Le site est configuré en **Progressive Web App (PWA)** avec pré-cache des fiches/assets via `sw.js` et persistance IndexedDB Firestore :
+
+- **Sur iPhone / iPad (Safari)** : ouvrez le site, touchez **Partager** puis **« Sur l’écran d’accueil »**.
+- **Sur Android (Chrome / Edge / Samsung)** : cliquez sur la bannière **« Installer »** ou sur le menu `⋮` → **« Installer l’application »**.
+- **Sur PC / Mac (Chrome / Edge)** : cliquez sur le bouton **« Installer l’app »** dans l'en-tête ou l'icône d'installation dans la barre d'adresse.
+
+Une fois installée, l'application s'ouvre en plein écran et reste consultable même sans connexion Internet (les modifications de progression/notes sont resynchronisées automatiquement dès que le réseau revient).

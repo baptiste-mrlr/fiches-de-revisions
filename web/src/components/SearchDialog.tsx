@@ -190,7 +190,7 @@ export function SearchDialog({ open, onClose, fiches, matieres }: SearchDialogPr
         />
       </div>
 
-      <div className="max-h-[60vh] overflow-y-auto p-2">
+      <div className="max-h-[55dvh] overflow-y-auto p-2">
         {results.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
             Aucune fiche ne correspond à « {query} ».
@@ -231,7 +231,7 @@ export function SearchDialog({ open, onClose, fiches, matieres }: SearchDialogPr
         )}
       </div>
 
-      <div className="flex items-center justify-between border-t border-slate-200 px-4 py-2 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+      <div className="hidden sm:flex items-center justify-between border-t border-slate-200 px-4 py-2 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
         <span>Navigation : ↑ ↓ puis Entrée</span>
         <span>Fermer : Échap</span>
       </div>
