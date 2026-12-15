@@ -1,4 +1,4 @@
-import { Children, isValidElement, type ReactNode } from 'react';
+import { Children, isValidElement, memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -7,10 +7,13 @@ import {
   AlertTriangle,
   BookMarked,
   Calculator,
+  Check,
+  Copy,
   Landmark,
   Lightbulb,
   type LucideIcon,
 } from 'lucide-react';
+import type { PersonalHighlight } from '../types';
 import { slugifyHeading, splitAdmonitions, type AdmonitionType } from '../lib/admonitions';
 import { MermaidDiagram } from './MermaidDiagram';
 
@@ -64,6 +67,45 @@ const ADMONITION_STYLES: Record<AdmonitionType, AdmonitionStyle> = {
     badgeBg: 'bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200',
   },
 };
+
+function CopyAdmonitionButton({ title, content }: { title: string; content: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    const clean = `${title ? `${title}\n` : ''}${content
+      .replace(/^\s*[-*]\s+/gm, '• ')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .trim()}`;
+    try {
+      await navigator.clipboard.writeText(clean);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Ignore clipboard failures in restricted environments
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      aria-label={copied ? 'Copié' : 'Copier cet encart'}
+      className="no-print ml-auto inline-flex items-center gap-1 rounded-lg border border-black/10 bg-white/75 px-2 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-white dark:border-white/10 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800"
+    >
+      {copied ? (
+        <>
+          <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+          Copié
+        </>
+      ) : (
+        <>
+          <Copy className="h-3 w-3" aria-hidden="true" />
+          Copier
+        </>
+      )}
+    </button>
+  );
+}
 
 function extractPlainText(node: ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') {
@@ -185,17 +227,96 @@ function createMarkdownComponents(headingCounts: Map<string, number>): Component
   };
 }
 
-interface RichMarkdownProps {
-  markdown: string;
+function unwrapHighlights(root: HTMLElement): void {
+  const existing = root.querySelectorAll('mark[data-revisel3-hl]');
+  existing.forEach((mark) => {
+    const parent = mark.parentNode;
+    if (!parent) return;
+    while (mark.firstChild) {
+      parent.insertBefore(mark.firstChild, mark);
+    }
+    parent.removeChild(mark);
+  });
+  root.normalize();
 }
 
-export function RichMarkdown({ markdown }: RichMarkdownProps) {
+function applyHighlightsToDom(root: HTMLElement, highlights: PersonalHighlight[]): void {
+  unwrapHighlights(root);
+  if (highlights.length === 0) return;
+
+  const blocks = root.querySelectorAll('p, li, td, blockquote');
+  blocks.forEach((block) => {
+    for (const hl of highlights) {
+      const needle = hl.text.replace(/\s+/g, ' ').trim();
+      if (needle.length < 4) continue;
+
+      const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          const el = node.parentElement;
+          if (!el) return NodeFilter.FILTER_REJECT;
+          if (el.closest('.katex, pre, code, .mermaid-container, button, mark[data-revisel3-hl]')) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          return node.nodeValue && node.nodeValue.trim().length > 0
+            ? NodeFilter.FILTER_ACCEPT
+            : NodeFilter.FILTER_SKIP;
+        },
+      });
+
+      const textNodes: Text[] = [];
+      let current = walker.nextNode();
+      while (current) {
+        textNodes.push(current as Text);
+        current = walker.nextNode();
+      }
+
+      for (const tNode of textNodes) {
+        const val = tNode.nodeValue ?? '';
+        const idx = val.indexOf(needle);
+        if (idx === -1) continue;
+
+        const range = document.createRange();
+        range.setStart(tNode, idx);
+        range.setEnd(tNode, idx + needle.length);
+
+        const mark = document.createElement('mark');
+        mark.setAttribute('data-revisel3-hl', hl.color);
+        mark.title = hl.comment ? `Note : ${hl.comment}` : 'Passage surligné';
+        try {
+          range.surroundContents(mark);
+        } catch {
+          // Ignore edge cases spanning across elements
+        }
+        break;
+      }
+    }
+  });
+}
+
+interface RichMarkdownProps {
+  markdown: string;
+  highlights?: PersonalHighlight[];
+  textScale?: 'sm' | 'md' | 'lg';
+}
+
+export const RichMarkdown = memo(function RichMarkdown({
+  markdown,
+  highlights = [],
+  textScale = 'md',
+}: RichMarkdownProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const segments = splitAdmonitions(markdown);
   const headingCounts = new Map<string, number>();
   const components = createMarkdownComponents(headingCounts);
 
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    applyHighlightsToDom(el, highlights);
+  }, [markdown, highlights]);
+
   return (
-    <div className="fiche-prose">
+    <div ref={containerRef} data-scale={textScale} className="fiche-prose">
       {segments.map((seg, idx) => {
         if (seg.kind === 'markdown') {
           return (
@@ -212,6 +333,8 @@ export function RichMarkdown({ markdown }: RichMarkdownProps) {
 
         const style = ADMONITION_STYLES[seg.type];
         const Icon = style.Icon;
+        const canCopy = seg.type === 'definition' || seg.type === 'formule';
+
         return (
           <aside
             key={idx}
@@ -227,6 +350,7 @@ export function RichMarkdown({ markdown }: RichMarkdownProps) {
                   <InlineMarkdown content={seg.title} />
                 </span>
               ) : null}
+              {canCopy ? <CopyAdmonitionButton title={seg.title} content={seg.content} /> : null}
             </div>
             <div className="text-sm sm:text-[0.95rem] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
               <ReactMarkdown
@@ -242,7 +366,7 @@ export function RichMarkdown({ markdown }: RichMarkdownProps) {
       })}
     </div>
   );
-}
+});
 
 export function InlineMarkdown({ content }: { content: string }) {
   return (

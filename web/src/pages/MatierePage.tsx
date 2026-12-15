@@ -63,7 +63,7 @@ export function MatierePage({
         Retour aux UE & matières
       </Link>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <section className={`overflow-hidden rounded-2xl border border-slate-200 p-6 shadow-xs dark:border-slate-800 ${colors.heroGradient}`}>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-4">
             <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${colors.iconBg}`}>
@@ -92,14 +92,14 @@ export function MatierePage({
           </div>
         </div>
 
-        <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+        <div className="mt-5 rounded-xl border border-slate-200/90 bg-white/80 p-4 dark:border-slate-800 dark:bg-slate-950/60">
           <p className="text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
             Attendus partiels L3 MDO
           </p>
           <ul className="mt-2 space-y-1 text-xs text-slate-700 sm:text-sm dark:text-slate-300">
             {matiere.attentesPartiel.map((item, idx) => (
               <li key={idx} className="flex items-start gap-2">
-                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-500" />
+                <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${colors.accentBar}`} />
                 <span>{item}</span>
               </li>
             ))}
@@ -131,11 +131,11 @@ export function MatierePage({
               <Link
                 key={fiche.id}
                 to={`/matiere/${matiere.slug}/${fiche.slug}`}
-                className="group flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-indigo-300 hover:shadow-md sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-700"
+                className={`group flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:shadow-md sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900 ${colors.border}`}
               >
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                    <span className={`text-xs font-semibold ${colors.accentText}`}>
                       {fiche.chapitre}
                     </span>
                     <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statut.cls}`}>
@@ -152,7 +152,7 @@ export function MatierePage({
                       </span>
                     ) : null}
                   </div>
-                  <h2 className="text-lg font-bold text-slate-900 group-hover:text-indigo-600 dark:text-slate-50 dark:group-hover:text-indigo-400">
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
                     {fiche.titre}
                   </h2>
                   <div className="flex flex-wrap gap-1.5 pt-1">

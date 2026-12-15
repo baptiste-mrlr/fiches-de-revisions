@@ -15,17 +15,20 @@ import {
   User,
   UserCheck,
   WifiOff,
+  X,
 } from 'lucide-react';
 import type { Fiche, Matiere } from '../types';
 import { useAuth } from '../lib/auth';
 import type { SyncState } from '../lib/storage';
 import { ThemeToggle } from './ThemeToggle';
 import { SearchDialog } from './SearchDialog';
+import { MobileBottomNav } from './MobileBottomNav';
 
 interface LayoutProps {
   children: ReactNode;
   fiches: Fiche[];
   matieres: Matiere[];
+  resumeFiche: Fiche | null;
   syncState: SyncState;
   isStandalone: boolean;
   isOnline: boolean;
@@ -39,6 +42,7 @@ export function Layout({
   children,
   fiches,
   matieres,
+  resumeFiche,
   syncState,
   isStandalone,
   isOnline,
@@ -95,19 +99,27 @@ export function Layout({
 
   const displayLabel = user?.displayName?.trim() || user?.email?.split('@')[0] || 'Mon compte';
 
+  const handleMobileAccountClick = () => {
+    if (!user) {
+      onOpenAuth();
+    } else {
+      setAccountMenuOpen((o) => !o);
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col">
       <header className="no-print sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/90">
         <div className="mx-auto flex h-14 sm:h-15 max-w-6xl items-center justify-between gap-2 px-3 sm:px-6">
           <Link
             to="/"
-            className="flex min-w-0 items-center gap-2 font-bold tracking-tight text-slate-900 dark:text-slate-50"
+            className="flex min-w-0 items-center gap-2.5 font-bold tracking-tight text-slate-900 dark:text-slate-50"
           >
-            <span className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
+            <span className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-xs">
               <GraduationCap className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
             </span>
             <span className="flex min-w-0 flex-col leading-tight">
-              <span className="truncate text-[13px] sm:text-base">Fiches de révisions L3 MDO</span>
+              <span className="truncate text-[14px] sm:text-base">Fiches de révisions L3 MDO</span>
               <span className="truncate text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 IAE de Valenciennes
               </span>
@@ -115,11 +127,12 @@ export function Layout({
           </Link>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Search button hidden on mobile because MobileBottomNav holds Recherche */}
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Rechercher une notion"
-              className="inline-flex h-9 w-9 sm:h-auto sm:w-auto items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 sm:px-3 sm:py-1.5 text-sm text-slate-600 transition hover:border-indigo-300 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-indigo-700"
+              className="hidden sm:inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm text-slate-600 transition hover:border-indigo-300 hover:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-indigo-700"
             >
               <Search className="h-4 w-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
               <span className="hidden md:inline">Rechercher une notion…</span>
@@ -145,15 +158,16 @@ export function Layout({
               <button
                 type="button"
                 onClick={onOpenNewFiche}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
+                className="inline-flex h-9 sm:h-auto items-center gap-1.5 rounded-xl bg-indigo-600 px-2.5 sm:px-3 sm:py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                Nouvelle fiche
+                <span className="hidden sm:inline">Nouvelle fiche</span>
+                <span className="sm:hidden">Fiche</span>
               </button>
             ) : null}
 
             {user ? (
-              <div className="relative" ref={menuRef}>
+              <div className="hidden sm:block relative" ref={menuRef}>
                 <button
                   type="button"
                   onClick={() => setAccountMenuOpen((o) => !o)}
@@ -168,7 +182,7 @@ export function Layout({
                     <RefreshCw className="h-3.5 w-3.5 animate-spin text-indigo-500" aria-hidden="true" />
                   )}
                   <User className="h-3.5 w-3.5 sm:hidden" aria-hidden="true" />
-                  <span className="hidden sm:inline max-w-[100px] truncate">{displayLabel}</span>
+                  <span className="max-w-[110px] truncate">{displayLabel}</span>
                   {isAdmin ? (
                     <span className="rounded-md bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
                       Admin
@@ -196,20 +210,6 @@ export function Layout({
                     </div>
 
                     <div className="mt-1 space-y-1">
-                      {!isStandalone ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAccountMenuOpen(false);
-                            onOpenInstallApp();
-                          }}
-                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 lg:hidden dark:text-slate-200 dark:hover:bg-slate-800"
-                        >
-                          <Smartphone className="h-3.5 w-3.5 text-indigo-500" aria-hidden="true" />
-                          Installer l’application mobile
-                        </button>
-                      ) : null}
-
                       {isAdmin ? (
                         <button
                           type="button"
@@ -258,11 +258,10 @@ export function Layout({
                 type="button"
                 onClick={onOpenAuth}
                 aria-label="Connexion ou création de compte"
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-2.5 sm:px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
+                className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
               >
                 <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Connexion / Compte</span>
-                <span className="sm:hidden">Compte</span>
+                Connexion / Compte
               </button>
             )}
 
@@ -313,9 +312,102 @@ export function Layout({
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-3.5 py-5 sm:px-6 sm:py-8">{children}</main>
 
-      <footer className="no-print border-t border-slate-200 px-4 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+      <footer className="no-print border-t border-slate-200 px-4 pt-6 pb-24 sm:pb-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
         Fiches de révisions L3 MDO — IAE de Valenciennes · Synchronisation cloud &amp; export A4
       </footer>
+
+      {/* Mobile account bottom-sheet when opened from MobileBottomNav */}
+      {user && accountMenuOpen ? (
+        <div
+          className="no-print fixed inset-0 z-40 flex items-end bg-slate-950/50 sm:hidden backdrop-blur-xs"
+          onClick={() => setAccountMenuOpen(false)}
+        >
+          <div
+            className="w-full rounded-t-3xl border-t border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-start justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
+              <div>
+                <p className="text-sm font-bold text-slate-900 dark:text-slate-100">{displayLabel}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{user.email}</p>
+                <p className="mt-1 flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
+                  <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  {syncState === 'synced' ? 'Synchronisé dans le cloud' : 'Synchronisation…'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAccountMenuOpen(false)}
+                aria-label="Fermer"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="space-y-2">
+              {!isStandalone ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    onOpenInstallApp();
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2.5 rounded-xl bg-slate-100 px-3.5 text-sm font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-100"
+                >
+                  <Smartphone className="h-4 w-4 text-indigo-500" aria-hidden="true" />
+                  Installer l’application mobile
+                </button>
+              ) : null}
+              {isAdmin ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    onOpenNewFiche();
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2.5 rounded-xl bg-indigo-50 px-3.5 text-sm font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Créer une nouvelle fiche
+                </button>
+              ) : null}
+              {isPrimaryAdmin ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    onOpenAdminEmails();
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2.5 rounded-xl bg-slate-100 px-3.5 text-sm font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-100"
+                >
+                  <Shield className="h-4 w-4 text-indigo-500" aria-hidden="true" />
+                  Gérer les accès Admin
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountMenuOpen(false);
+                  void logout();
+                }}
+                className="flex min-h-11 w-full items-center gap-2.5 rounded-xl bg-rose-50 px-3.5 text-sm font-semibold text-rose-600 dark:bg-rose-950/50 dark:text-rose-400"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                Se déconnecter
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      <MobileBottomNav
+        resumeFiche={resumeFiche}
+        isSignedIn={Boolean(user)}
+        syncState={syncState}
+        onOpenSearch={() => setSearchOpen(true)}
+        onOpenAccount={handleMobileAccountClick}
+      />
 
       <SearchDialog
         open={searchOpen}

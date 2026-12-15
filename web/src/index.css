@@ -148,7 +148,63 @@ dialog[open] {
 
 /* 3D Flip utility for Flashcards */
 .perspective-1000 {
-  perspective: 1000px;
+  perspective: 1200px;
+}
+
+.flip-card-inner {
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flip-card-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flip-card-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-card-back {
+  transform: rotateY(180deg);
+}
+
+/* Reading typography scale */
+.fiche-prose[data-scale="sm"] {
+  font-size: 0.92rem;
+}
+
+.fiche-prose[data-scale="md"] {
+  font-size: 1rem;
+}
+
+.fiche-prose[data-scale="lg"] {
+  font-size: 1.1rem;
+}
+
+/* Inline personal highlights inside rendered fiche content */
+mark[data-revisel3-hl] {
+  border-radius: 0.25rem;
+  padding: 0.05em 0.18em;
+  color: inherit;
+}
+
+mark[data-revisel3-hl="yellow"] {
+  background-color: rgba(251, 191, 36, 0.34);
+}
+
+mark[data-revisel3-hl="emerald"] {
+  background-color: rgba(16, 185, 129, 0.26);
+}
+
+mark[data-revisel3-hl="rose"] {
+  background-color: rgba(244, 63, 94, 0.24);
+}
+
+mark[data-revisel3-hl="indigo"] {
+  background-color: rgba(99, 102, 241, 0.26);
 }
 
 /* A4 Print / PDF Export Stylesheet */

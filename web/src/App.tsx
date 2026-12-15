@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from './lib/auth';
 import { useProgress } from './lib/storage';
 import { useCloudFiches } from './lib/cloudFiches';
 import { usePwaInstall } from './lib/pwa';
+import { useRecentFiche } from './lib/recentFiche';
 import { Layout } from './components/Layout';
 import { AuthModal } from './components/AuthModal';
 import { AdminEmailsModal } from './components/AdminEmailsModal';
@@ -37,6 +38,8 @@ function AppShell() {
     resetFicheToStatic,
     deleteFiche,
   } = useCloudFiches(baseContentIndex, isAdmin, user?.email);
+
+  const { lastVisitedFiche, fallbackResumeFiche } = useRecentFiche(contentIndex, getFicheStatus);
 
   const {
     canPromptInstall,
@@ -90,6 +93,7 @@ function AppShell() {
       <Layout
         fiches={contentIndex.fiches}
         matieres={contentIndex.matieres}
+        resumeFiche={fallbackResumeFiche}
         syncState={syncState}
         isStandalone={isStandalone}
         isOnline={isOnline}
@@ -105,6 +109,7 @@ function AppShell() {
               <DashboardPage
                 index={contentIndex}
                 getFicheStatus={getFicheStatus}
+                lastVisitedFiche={lastVisitedFiche}
                 onExportProgress={exportProgressJson}
                 onImportProgress={importProgressJson}
                 isSignedIn={Boolean(user)}

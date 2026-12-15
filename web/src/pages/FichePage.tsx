@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  ArrowUp,
   BookOpen,
   Calendar,
   CheckSquare,
@@ -10,6 +11,8 @@ import {
   Highlighter,
   Layers,
   ListTree,
+  Maximize2,
+  Minimize2,
   NotebookPen,
   Pencil,
   Printer,
@@ -24,6 +27,8 @@ import type {
   QcmBestScore,
 } from '../types';
 import { useAuth } from '../lib/auth';
+import { getMatiereColors } from '../lib/palette';
+import { recordRecentFiche } from '../lib/recentFiche';
 import { useFicheNotes } from '../lib/personalNotes';
 import { InlineMarkdown, RichMarkdown } from '../components/RichMarkdown';
 import { FlashcardsDeck } from '../components/FlashcardsDeck';
@@ -45,6 +50,9 @@ interface FichePageProps {
 }
 
 type TabKey = 'cours' | 'flashcards' | 'qcm' | 'notes';
+type TextScale = 'sm' | 'md' | 'lg';
+
+const SCALE_STORAGE_KEY = 'revisel3_text_scale_v1';
 
 export function FichePage({
   index,
@@ -62,9 +70,21 @@ export function FichePage({
   const { user } = useAuth();
   const matiere = index.matieres.find((m) => m.slug === matiereSlug);
   const fiche = index.fiches.find((f) => f.matiere === matiereSlug && f.slug === ficheSlug);
+  const colors = getMatiereColors(matiere?.couleur ?? 'indigo');
 
   const [activeTab, setActiveTab] = useState<TabKey>('cours');
   const [activeHeadingId, setActiveHeadingId] = useState<string>('');
+  const [readProgress, setReadProgress] = useState<number>(0);
+  const [textScale, setTextScale] = useState<TextScale>(() => {
+    try {
+      const saved = localStorage.getItem(SCALE_STORAGE_KEY);
+      return saved === 'sm' || saved === 'lg' ? saved : 'md';
+    } catch {
+      return 'md';
+    }
+  });
+  const [zenMode, setZenMode] = useState(false);
+  const [mobileTocSheetOpen, setMobileTocSheetOpen] = useState(false);
   const [includeExtrasInPrint, setIncludeExtrasInPrint] = useState<boolean>(false);
   const [includeNotesInPrint, setIncludeNotesInPrint] = useState<boolean>(false);
   const [selectedExcerpt, setSelectedExcerpt] = useState<string>('');
@@ -94,13 +114,40 @@ export function FichePage({
     notes: null,
   });
 
-  // Reset to Cours tab when changing fiche
+  // Record last visited fiche + reset to Cours tab when changing fiche
   useEffect(() => {
     setActiveTab('cours');
-    if (fiche?.headings[0]) {
-      setActiveHeadingId(fiche.headings[0].id);
+    setZenMode(false);
+    setMobileTocSheetOpen(false);
+    if (fiche) {
+      recordRecentFiche(fiche);
+      if (fiche.headings[0]) {
+        setActiveHeadingId(fiche.headings[0].id);
+      }
     }
   }, [fiche?.id]);
+
+  // Persist reading font size preference
+  useEffect(() => {
+    try {
+      localStorage.setItem(SCALE_STORAGE_KEY, textScale);
+    } catch {
+      // Ignore storage failures
+    }
+  }, [textScale]);
+
+  // Escape exits Zen mode or mobile TOC sheet
+  useEffect(() => {
+    if (!zenMode && !mobileTocSheetOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setZenMode(false);
+        setMobileTocSheetOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [zenMode, mobileTocSheetOpen]);
 
   // Scroll spy for interactive TOC
   useEffect(() => {
@@ -125,6 +172,32 @@ export function FichePage({
 
     return () => observer.disconnect();
   }, [fiche, activeTab]);
+
+  // Reading progress bar calculation
+  useEffect(() => {
+    if (activeTab !== 'cours') {
+      setReadProgress(0);
+      return;
+    }
+
+    const updateProgress = () => {
+      const el = articleRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const totalScrollable = Math.max(el.offsetHeight - window.innerHeight * 0.55, 1);
+      const passed = Math.max(0, -rect.top + 80);
+      const pct = Math.min(100, Math.round((passed / totalScrollable) * 100));
+      setReadProgress(pct);
+    };
+
+    updateProgress();
+    window.addEventListener('scroll', updateProgress, { passive: true });
+    window.addEventListener('resize', updateProgress, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', updateProgress);
+      window.removeEventListener('resize', updateProgress);
+    };
+  }, [activeTab, fiche?.id]);
 
   // Sync hidden="until-found" find-in-page reveal with React activeTab
   useEffect(() => {
@@ -188,6 +261,9 @@ export function FichePage({
 
   const selectTab = (key: TabKey) => {
     setActiveTab(key);
+    if (key !== 'cours') {
+      setZenMode(false);
+    }
   };
 
   const handleSaveHighlight = (color: HighlightColor) => {
@@ -199,8 +275,30 @@ export function FichePage({
     window.setTimeout(() => setHighlightSavedFeedback(false), 2200);
   };
 
+  const jumpToHeading = (id: string) => {
+    setActiveHeadingId(id);
+    setMobileTocSheetOpen(false);
+    if (mobileTocRef.current) {
+      mobileTocRef.current.open = false;
+    }
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+  };
+
   return (
-    <div className="space-y-6">
+    <div
+      className="space-y-5 sm:space-y-6"
+      style={{ '--accent-tab': colors.hex } as CSSProperties}
+    >
+      {/* Barre de progression de lecture en haut de l'écran */}
+      {activeTab === 'cours' ? (
+        <div className="no-print pointer-events-none fixed inset-x-0 top-0 z-40 h-[3px] bg-transparent">
+          <div
+            className="h-full transition-[width] duration-150"
+            style={{ width: `${readProgress}%`, backgroundColor: colors.hex }}
+          />
+        </div>
+      ) : null}
+
       {/* En-tête réservé à l'impression A4 */}
       <div className="print-only-header">
         <span>
@@ -209,209 +307,215 @@ export function FichePage({
         <span>{fiche.titre}</span>
       </div>
 
-      {/* Fil d'Ariane + Barre d'actions */}
-      <div className="no-print flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="flex items-center justify-between gap-2">
-          <Link
-            to={`/matiere/${matiere.slug}`}
-            className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            {matiere.nomCourt}
-          </Link>
+      {/* Fil d'Ariane + Barre d'actions (masqués en mode Zen) */}
+      {!zenMode ? (
+        <>
+          <div className="no-print flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <Link
+                to={`/matiere/${matiere.slug}`}
+                className={`inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-slate-600 transition hover:opacity-80 dark:text-slate-400`}
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                {matiere.nomCourt}
+              </Link>
 
-          <div className="flex items-center gap-2 sm:hidden">
-            {isAdmin ? (
+              <div className="flex items-center gap-2 sm:hidden">
+                {isAdmin ? (
+                  <button
+                    type="button"
+                    onClick={() => onEditFiche(fiche, 'cours')}
+                    className="inline-flex min-h-9 items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold text-white shadow-xs"
+                    style={{ backgroundColor: colors.hex }}
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    Modifier
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                  PDF
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 sm:gap-2.5">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+                <input
+                  type="checkbox"
+                  checked={includeExtrasInPrint}
+                  onChange={(e) => setIncludeExtrasInPrint(e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                Inclure Flashcards &amp; QCM
+              </label>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+                <input
+                  type="checkbox"
+                  checked={includeNotesInPrint}
+                  onChange={(e) => setIncludeNotesInPrint(e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                Inclure mes notes
+              </label>
+              {isAdmin ? (
+                <button
+                  type="button"
+                  onClick={() => onEditFiche(fiche, 'cours')}
+                  className="hidden sm:inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:opacity-90"
+                  style={{ backgroundColor: colors.hex }}
+                >
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  Modifier la fiche
+                </button>
+              ) : null}
               <button
                 type="button"
-                onClick={() => onEditFiche(fiche, 'cours')}
-                className="inline-flex min-h-9 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs"
+                onClick={() => window.print()}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
               >
-                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                Modifier
+                <Printer className="h-4 w-4" aria-hidden="true" />
+                Imprimer / PDF
               </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-            >
-              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-              PDF
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 sm:gap-2.5">
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
-            <input
-              type="checkbox"
-              checked={includeExtrasInPrint}
-              onChange={(e) => setIncludeExtrasInPrint(e.target.checked)}
-              className="rounded border-slate-300"
-            />
-            Inclure Flashcards &amp; QCM
-          </label>
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
-            <input
-              type="checkbox"
-              checked={includeNotesInPrint}
-              onChange={(e) => setIncludeNotesInPrint(e.target.checked)}
-              className="rounded border-slate-300"
-            />
-            Inclure mes notes
-          </label>
-          {isAdmin ? (
-            <button
-              type="button"
-              onClick={() => onEditFiche(fiche, 'cours')}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
-            >
-              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-              Modifier la fiche
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            <Printer className="h-4 w-4" aria-hidden="true" />
-            Imprimer / PDF
-          </button>
-        </div>
-      </div>
-
-      {/* En-tête de la fiche */}
-      <header className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
-          <div className="space-y-2">
-            <p className="text-xs font-semibold tracking-wide text-indigo-600 uppercase dark:text-indigo-400">
-              {matiere.nom} · {fiche.chapitre}
-            </p>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-50">
-              {fiche.titre}
-            </h1>
-            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                {fiche.duree_lecture} min de lecture
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                Mis à jour le {fiche.date_maj}
-              </span>
             </div>
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {fiche.mots_cles.map((kw) => (
-                <span
-                  key={kw}
-                  className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+          </div>
+
+          {/* En-tête thématique de la fiche aux couleurs de la matière */}
+          <header className={`overflow-hidden rounded-2xl border border-slate-200 p-5 shadow-xs sm:p-6 dark:border-slate-800 ${colors.heroGradient}`}>
+            <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
+              <div className="space-y-2">
+                <p className={`text-xs font-bold tracking-wide uppercase ${colors.accentText}`}>
+                  {matiere.nom} · {fiche.chapitre}
+                </p>
+                <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-50">
+                  {fiche.titre}
+                </h1>
+                <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                    {fiche.duree_lecture} min de lecture
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                    Mis à jour le {fiche.date_maj}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {fiche.mots_cles.map((kw) => (
+                    <span
+                      key={kw}
+                      className="rounded-md bg-white/80 px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200/80 dark:bg-slate-800/80 dark:text-slate-300 dark:ring-slate-700"
+                    >
+                      {kw}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="no-print flex flex-col gap-1.5 sm:min-w-[200px]">
+                <label
+                  htmlFor="fiche-statut-select"
+                  className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400"
                 >
-                  {kw}
-                </span>
-              ))}
+                  Statut de révision
+                </label>
+                <select
+                  id="fiche-statut-select"
+                  value={currentStatus}
+                  onChange={(e) => setFicheStatus(fiche.id, e.target.value as FicheStatutRevision)}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 shadow-2xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                >
+                  <option value="a_voir">À voir</option>
+                  <option value="en_cours">En cours de révision</option>
+                  <option value="maitrisee">Maîtrisée ✓</option>
+                </select>
+              </div>
+            </div>
+          </header>
+
+          {/* Barre d'onglets (Cours / Flashcards / QCM / Mes notes) */}
+          <div className="no-print border-b border-slate-200 dark:border-slate-800">
+            <div
+              {...({ focusgroup: 'tablist nomemory' } as Record<string, string>)}
+              role="tablist"
+              aria-label="Modes de révision de la fiche"
+              className="gap-1"
+            >
+              <button
+                ref={(el) => {
+                  tabRefs.current.cours = el;
+                }}
+                type="button"
+                role="tab"
+                id="tab-cours"
+                aria-selected={activeTab === 'cours'}
+                {...(activeTab === 'cours' ? ({ focusgroupstart: '' } as Record<string, string>) : {})}
+                onClick={() => selectTab('cours')}
+                onFocus={() => selectTab('cours')}
+                className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-3 text-xs sm:text-sm font-semibold whitespace-nowrap text-slate-600 transition hover:text-slate-900 aria-selected:text-slate-950 dark:text-slate-400 dark:hover:text-slate-100 dark:aria-selected:text-white"
+              >
+                <BookOpen className="h-4 w-4" aria-hidden="true" />
+                Fiche de cours
+              </button>
+
+              <button
+                ref={(el) => {
+                  tabRefs.current.flashcards = el;
+                }}
+                type="button"
+                role="tab"
+                id="tab-flashcards"
+                aria-selected={activeTab === 'flashcards'}
+                {...(activeTab === 'flashcards' ? ({ focusgroupstart: '' } as Record<string, string>) : {})}
+                onClick={() => selectTab('flashcards')}
+                onFocus={() => selectTab('flashcards')}
+                className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-3 text-xs sm:text-sm font-semibold whitespace-nowrap text-slate-600 transition hover:text-slate-900 aria-selected:text-slate-950 dark:text-slate-400 dark:hover:text-slate-100 dark:aria-selected:text-white"
+              >
+                <Layers className="h-4 w-4" aria-hidden="true" />
+                Flashcards ({fiche.flashcards.length})
+              </button>
+
+              <button
+                ref={(el) => {
+                  tabRefs.current.qcm = el;
+                }}
+                type="button"
+                role="tab"
+                id="tab-qcm"
+                aria-selected={activeTab === 'qcm'}
+                {...(activeTab === 'qcm' ? ({ focusgroupstart: '' } as Record<string, string>) : {})}
+                onClick={() => selectTab('qcm')}
+                onFocus={() => selectTab('qcm')}
+                className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-3 text-xs sm:text-sm font-semibold whitespace-nowrap text-slate-600 transition hover:text-slate-900 aria-selected:text-slate-950 dark:text-slate-400 dark:hover:text-slate-100 dark:aria-selected:text-white"
+              >
+                <CheckSquare className="h-4 w-4" aria-hidden="true" />
+                QCM ({fiche.qcm.length})
+              </button>
+
+              <button
+                ref={(el) => {
+                  tabRefs.current.notes = el;
+                }}
+                type="button"
+                role="tab"
+                id="tab-notes"
+                aria-selected={activeTab === 'notes'}
+                {...(activeTab === 'notes' ? ({ focusgroupstart: '' } as Record<string, string>) : {})}
+                onClick={() => selectTab('notes')}
+                onFocus={() => selectTab('notes')}
+                className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-3 text-xs sm:text-sm font-semibold whitespace-nowrap text-slate-600 transition hover:text-slate-900 aria-selected:text-slate-950 dark:text-slate-400 dark:hover:text-slate-100 dark:aria-selected:text-white"
+              >
+                <NotebookPen className="h-4 w-4" aria-hidden="true" />
+                Mes notes {notesCount > 0 ? `(${notesCount})` : ''}
+              </button>
             </div>
           </div>
-
-          <div className="no-print flex flex-col gap-1.5 sm:min-w-[200px]">
-            <label
-              htmlFor="fiche-statut-select"
-              className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400"
-            >
-              Statut de révision
-            </label>
-            <select
-              id="fiche-statut-select"
-              value={currentStatus}
-              onChange={(e) => setFicheStatus(fiche.id, e.target.value as FicheStatutRevision)}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            >
-              <option value="a_voir">À voir</option>
-              <option value="en_cours">En cours de révision</option>
-              <option value="maitrisee">Maîtrisée ✓</option>
-            </select>
-          </div>
-        </div>
-      </header>
-
-      {/* Barre d'onglets (Cours / Flashcards / QCM) */}
-      <div className="no-print border-b border-slate-200 dark:border-slate-800">
-        <div
-          {...({ focusgroup: 'tablist nomemory' } as Record<string, string>)}
-          role="tablist"
-          aria-label="Modes de révision de la fiche"
-          className="gap-1"
-        >
-          <button
-            ref={(el) => {
-              tabRefs.current.cours = el;
-            }}
-            type="button"
-            role="tab"
-            id="tab-cours"
-            aria-selected={activeTab === 'cours'}
-            {...(activeTab === 'cours' ? ({ focusgroupstart: '' } as Record<string, string>) : {})}
-            onClick={() => selectTab('cours')}
-            onFocus={() => selectTab('cours')}
-            className="inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold whitespace-nowrap text-slate-600 transition hover:text-slate-900 aria-selected:text-indigo-600 dark:text-slate-400 dark:hover:text-slate-100 dark:aria-selected:text-indigo-400"
-          >
-            <BookOpen className="h-4 w-4" aria-hidden="true" />
-            Fiche de cours
-          </button>
-
-          <button
-            ref={(el) => {
-              tabRefs.current.flashcards = el;
-            }}
-            type="button"
-            role="tab"
-            id="tab-flashcards"
-            aria-selected={activeTab === 'flashcards'}
-            {...(activeTab === 'flashcards' ? ({ focusgroupstart: '' } as Record<string, string>) : {})}
-            onClick={() => selectTab('flashcards')}
-            onFocus={() => selectTab('flashcards')}
-            className="inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold whitespace-nowrap text-slate-600 transition hover:text-slate-900 aria-selected:text-indigo-600 dark:text-slate-400 dark:hover:text-slate-100 dark:aria-selected:text-indigo-400"
-          >
-            <Layers className="h-4 w-4" aria-hidden="true" />
-            Flashcards ({fiche.flashcards.length})
-          </button>
-
-          <button
-            ref={(el) => {
-              tabRefs.current.qcm = el;
-            }}
-            type="button"
-            role="tab"
-            id="tab-qcm"
-            aria-selected={activeTab === 'qcm'}
-            {...(activeTab === 'qcm' ? ({ focusgroupstart: '' } as Record<string, string>) : {})}
-            onClick={() => selectTab('qcm')}
-            onFocus={() => selectTab('qcm')}
-            className="inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold whitespace-nowrap text-slate-600 transition hover:text-slate-900 aria-selected:text-indigo-600 dark:text-slate-400 dark:hover:text-slate-100 dark:aria-selected:text-indigo-400"
-          >
-            <CheckSquare className="h-4 w-4" aria-hidden="true" />
-            QCM Partiel ({fiche.qcm.length})
-          </button>
-
-          <button
-            ref={(el) => {
-              tabRefs.current.notes = el;
-            }}
-            type="button"
-            role="tab"
-            id="tab-notes"
-            aria-selected={activeTab === 'notes'}
-            {...(activeTab === 'notes' ? ({ focusgroupstart: '' } as Record<string, string>) : {})}
-            onClick={() => selectTab('notes')}
-            onFocus={() => selectTab('notes')}
-            className="inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold whitespace-nowrap text-slate-600 transition hover:text-slate-900 aria-selected:text-indigo-600 dark:text-slate-400 dark:hover:text-slate-100 dark:aria-selected:text-indigo-400"
-          >
-            <NotebookPen className="h-4 w-4" aria-hidden="true" />
-            Mes notes {notesCount > 0 ? `(${notesCount})` : ''}
-          </button>
-        </div>
-      </div>
+        </>
+      ) : null}
 
       {/* Panneau 1 : Cours + Sommaire latéral */}
       <div
@@ -424,17 +528,74 @@ export function FichePage({
         hidden={activeTab === 'cours' ? undefined : ('until-found' as unknown as boolean)}
         className="print-show-panel"
       >
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
-          <div className="min-w-0 space-y-6">
+        <div className={zenMode ? 'mx-auto max-w-3xl' : 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px]'}>
+          <div className="min-w-0 space-y-4">
+            {/* Barre de confort de lecture : Taille texte A-/A/A+ + Mode Zen */}
+            <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Taille :
+                </span>
+                {(
+                  [
+                    { key: 'sm', label: 'A-' },
+                    { key: 'md', label: 'A' },
+                    { key: 'lg', label: 'A+' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setTextScale(opt.key)}
+                    aria-pressed={textScale === opt.key}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                      textScale === opt.key
+                        ? `${colors.softBg}`
+                        : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="hidden sm:inline text-[11px] font-medium text-slate-400">
+                  {readProgress} % lu
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setZenMode((z) => !z)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                    zenMode
+                      ? 'border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                  }`}
+                >
+                  {zenMode ? (
+                    <>
+                      <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Quitter le mode Zen
+                    </>
+                  ) : (
+                    <>
+                      <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Mode lecture Zen
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
             {/* Sommaire repliable mobile */}
-            {fiche.headings.length > 0 ? (
+            {!zenMode && fiche.headings.length > 0 ? (
               <details
                 ref={mobileTocRef}
                 className="no-print rounded-xl border border-slate-200 bg-white p-3.5 lg:hidden dark:border-slate-800 dark:bg-slate-900"
               >
                 <summary className="flex cursor-pointer items-center justify-between text-sm font-semibold text-slate-800 dark:text-slate-100">
                   <span className="inline-flex items-center gap-2">
-                    <ListTree className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                    <ListTree className={`h-4 w-4 ${colors.accentText}`} aria-hidden="true" />
                     Sommaire de la fiche ({fiche.headings.length})
                   </span>
                   <ChevronDown className="h-4 w-4 text-slate-400" aria-hidden="true" />
@@ -446,12 +607,9 @@ export function FichePage({
                       href={`#${h.id}`}
                       onClick={(e) => {
                         e.preventDefault();
-                        if (mobileTocRef.current) {
-                          mobileTocRef.current.open = false;
-                        }
-                        document.getElementById(h.id)?.scrollIntoView({ behavior: 'smooth' });
+                        jumpToHeading(h.id);
                       }}
-                      className={`block rounded-lg py-1.5 text-xs transition hover:text-indigo-600 dark:hover:text-indigo-400 ${
+                      className={`block rounded-lg py-1.5 text-xs transition ${
                         h.level === 2 ? 'font-semibold text-slate-800 dark:text-slate-200' : 'pl-3 text-slate-600 dark:text-slate-400'
                       }`}
                     >
@@ -500,7 +658,7 @@ export function FichePage({
 
             {highlightSavedFeedback ? (
               <div className="no-print rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
-                Passage enregistré dans l’onglet « Mes notes » !
+                Passage surligné dans le cours et enregistré dans « Mes notes » !
               </div>
             ) : null}
 
@@ -508,16 +666,20 @@ export function FichePage({
               ref={articleRef}
               className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-8 dark:border-slate-800 dark:bg-slate-900 print:border-0 print:p-0 print:shadow-none"
             >
-              <RichMarkdown markdown={fiche.body} />
+              <RichMarkdown
+                markdown={fiche.body}
+                highlights={note.highlights}
+                textScale={textScale}
+              />
             </article>
           </div>
 
           {/* Sommaire interactif latéral sur PC */}
-          {fiche.headings.length > 0 ? (
+          {!zenMode && fiche.headings.length > 0 ? (
             <aside className="no-print hidden lg:block">
               <div className="sticky top-22 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
                 <p className="mb-3 flex items-center gap-2 text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-                  <ListTree className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                  <ListTree className={`h-3.5 w-3.5 ${colors.accentText}`} aria-hidden="true" />
                   Sommaire
                 </p>
                 <nav aria-label="Sommaire de la fiche" className="max-h-[70vh] space-y-1 overflow-y-auto pr-1">
@@ -529,14 +691,13 @@ export function FichePage({
                         href={`#${h.id}`}
                         onClick={(e) => {
                           e.preventDefault();
-                          setActiveHeadingId(h.id);
-                          document.getElementById(h.id)?.scrollIntoView({ behavior: 'smooth' });
+                          jumpToHeading(h.id);
                         }}
                         className={`block rounded-lg px-2.5 py-1.5 text-xs leading-snug transition ${
                           h.level === 3 ? 'pl-5' : h.level === 4 ? 'pl-7' : 'font-medium'
                         } ${
                           isActive
-                            ? 'bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
+                            ? `${colors.softBg} font-semibold`
                             : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-100'
                         }`}
                       >
@@ -550,6 +711,91 @@ export function FichePage({
           ) : null}
         </div>
       </div>
+
+      {/* Bouton flottant mobile « Sommaire » au-dessus de MobileBottomNav */}
+      {activeTab === 'cours' && fiche.headings.length > 0 && !zenMode ? (
+        <button
+          type="button"
+          onClick={() => setMobileTocSheetOpen(true)}
+          aria-label="Ouvrir le sommaire rapide"
+          className="no-print fixed right-4 z-25 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-bold text-white shadow-lg transition hover:opacity-95 lg:hidden"
+          style={{
+            backgroundColor: colors.hex,
+            bottom: 'calc(4.6rem + env(safe-area-inset-bottom))',
+          }}
+        >
+          <ListTree className="h-4 w-4" aria-hidden="true" />
+          Sommaire
+        </button>
+      ) : null}
+
+      {/* Bottom-sheet tactile du Sommaire mobile */}
+      {mobileTocSheetOpen ? (
+        <div
+          className="no-print fixed inset-0 z-[60] flex items-end bg-slate-950/60 lg:hidden backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sommaire rapide de la fiche"
+          onClick={() => setMobileTocSheetOpen(false)}
+        >
+          <div
+            className="max-h-[75dvh] w-full overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <ListTree className={`h-4 w-4 ${colors.accentText}`} aria-hidden="true" />
+                <span className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                  Navigation dans la fiche
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileTocSheetOpen(false);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  Haut
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileTocSheetOpen(false)}
+                  aria-label="Fermer"
+                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <X className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+            <nav className="max-h-[58dvh] space-y-1 overflow-y-auto p-4">
+              {fiche.headings.map((h) => {
+                const isActive = activeHeadingId === h.id;
+                return (
+                  <button
+                    key={h.id}
+                    type="button"
+                    onClick={() => jumpToHeading(h.id)}
+                    className={`block w-full rounded-xl px-3 py-2 text-left text-xs transition ${
+                      h.level === 3 ? 'pl-6' : h.level === 4 ? 'pl-9' : 'font-semibold'
+                    } ${
+                      isActive
+                        ? `${colors.softBg} font-bold`
+                        : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {h.text}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        </div>
+      ) : null}
 
       {/* Panneau 2 : Flashcards */}
       <div
@@ -568,7 +814,7 @@ export function FichePage({
               <button
                 type="button"
                 onClick={() => onEditFiche(fiche, 'flashcards')}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-300"
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold ${colors.softBg}`}
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                 Modifier / Ajouter des flashcards
@@ -600,7 +846,7 @@ export function FichePage({
               <button
                 type="button"
                 onClick={() => onEditFiche(fiche, 'qcm')}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-300"
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold ${colors.softBg}`}
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                 Modifier / Ajouter des questions QCM
