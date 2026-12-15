@@ -250,7 +250,7 @@ export function Layout({
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
 
       <footer className="no-print border-t border-slate-200 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-        Fiches de révisions L3 MDO · Licence 3 Management des Organisations — IAE de Valenciennes · Synchronisation cloud &amp; export A4
+        Fiches de révisions L3 MDO — IAE de Valenciennes · Synchronisation cloud &amp; export A4
       </footer>
 
       <SearchDialog
