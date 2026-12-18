@@ -416,7 +416,8 @@ function applyHighlightsToDom(root: HTMLElement, highlights: PersonalHighlight[]
 
         const mark = document.createElement('mark');
         mark.setAttribute('data-revisel3-hl', hl.color);
-        mark.title = hl.comment ? `Note : ${hl.comment}` : 'Passage surligné';
+        mark.setAttribute('data-revisel3-hl-id', hl.id);
+        mark.title = hl.comment ? `Note : ${hl.comment} (cliquer pour éditer)` : 'Passage surligné (cliquer pour annoter)';
         try {
           range.surroundContents(mark);
         } catch {
@@ -433,6 +434,7 @@ interface RichMarkdownProps {
   highlights?: PersonalHighlight[];
   textScale?: 'sm' | 'md' | 'lg';
   recitationMode?: boolean;
+  onHighlightClick?: (highlightId: string) => void;
 }
 
 export const RichMarkdown = memo(function RichMarkdown({
@@ -440,6 +442,7 @@ export const RichMarkdown = memo(function RichMarkdown({
   highlights = [],
   textScale = 'md',
   recitationMode = false,
+  onHighlightClick,
 }: RichMarkdownProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const segments = splitAdmonitions(markdown);
@@ -451,6 +454,22 @@ export const RichMarkdown = memo(function RichMarkdown({
     if (!el) return;
     applyHighlightsToDom(el, highlights);
   }, [markdown, highlights]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || !onHighlightClick) return;
+    const handleClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      const mark = target?.closest?.('mark[data-revisel3-hl-id]');
+      const hlId = mark?.getAttribute('data-revisel3-hl-id');
+      if (hlId) {
+        e.stopPropagation();
+        onHighlightClick(hlId);
+      }
+    };
+    el.addEventListener('click', handleClick);
+    return () => el.removeEventListener('click', handleClick);
+  }, [onHighlightClick]);
 
   return (
     <div ref={containerRef} data-scale={textScale} className="fiche-prose">
@@ -475,7 +494,7 @@ export const RichMarkdown = memo(function RichMarkdown({
         return (
           <aside
             key={idx}
-            className={`admonition-card print-avoid-break my-5 rounded-xl border border-l-4 p-4 sm:p-5 ${style.container}`}
+            className={`admonition-card admonition-${seg.type} print-avoid-break my-5 rounded-xl border border-l-4 p-4 sm:p-5 ${style.container}`}
           >
             <div className={`mb-2.5 flex flex-wrap items-center gap-2 ${style.headerText}`}>
               <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-semibold ${style.badgeBg}`}>

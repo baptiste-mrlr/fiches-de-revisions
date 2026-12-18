@@ -11,7 +11,7 @@ export function ProgressRing({
   percent,
   size = 76,
   strokeWidth = 7,
-  colorHex = '#4f46e5',
+  colorHex = 'var(--accent-tab)',
   label,
   sublabel,
 }: ProgressRingProps) {

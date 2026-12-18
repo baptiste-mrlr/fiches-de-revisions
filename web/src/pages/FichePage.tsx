@@ -6,10 +6,12 @@ import {
   ArrowUp,
   BookOpen,
   Calendar,
+  CheckCircle2,
   CheckSquare,
   ChevronDown,
   ChevronLeft,
   ChevronsUpDown,
+  Circle,
   Clock,
   ExternalLink,
   Eye,
@@ -31,6 +33,7 @@ import {
   QrCode,
   Share2,
   Star,
+  Trash2,
   Video,
   X,
 } from 'lucide-react';
@@ -157,9 +160,108 @@ export function FichePage({
   const [shareSectionId, setShareSectionId] = useState<string | null>(null);
   const [includeExtrasInPrint, setIncludeExtrasInPrint] = useState<boolean>(false);
   const [includeNotesInPrint, setIncludeNotesInPrint] = useState<boolean>(false);
+  const [printCompact, setPrintCompact] = useState<boolean>(false);
+  const [printHideExamples, setPrintHideExamples] = useState<boolean>(false);
+  const [printMenuOpen, setPrintMenuOpen] = useState<boolean>(false);
+  const [sidebarTab, setSidebarTab] = useState<'toc' | 'notes'>('toc');
+  const [visitedSections, setVisitedSections] = useState<string[]>([]);
+  const [activeHighlightId, setActiveHighlightId] = useState<string | null>(null);
+  const [hlCommentDraft, setHlCommentDraft] = useState<string>('');
   const [selectedExcerpt, setSelectedExcerpt] = useState<string>('');
   const [highlightSavedFeedback, setHighlightSavedFeedback] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
+  const printMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const visitedStorageKey = fiche ? `revisel3_visited_sections_v1_${fiche.id}` : '';
+
+  useEffect(() => {
+    if (!visitedStorageKey) {
+      setVisitedSections([]);
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(visitedStorageKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      setVisitedSections(Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === 'string') : []);
+    } catch {
+      setVisitedSections([]);
+    }
+  }, [visitedStorageKey]);
+
+  const markSectionVisited = (sectionId: string) => {
+    if (!sectionId || !visitedStorageKey) return;
+    setVisitedSections((prev) => {
+      if (prev.includes(sectionId)) return prev;
+      const next = [...prev, sectionId];
+      try {
+        localStorage.setItem(visitedStorageKey, JSON.stringify(next));
+      } catch {
+        // Ignore storage failures
+      }
+      return next;
+    });
+  };
+
+  const toggleSectionVisited = (sectionId: string) => {
+    if (!visitedStorageKey) return;
+    setVisitedSections((prev) => {
+      const next = prev.includes(sectionId)
+        ? prev.filter((id) => id !== sectionId)
+        : [...prev, sectionId];
+      try {
+        localStorage.setItem(visitedStorageKey, JSON.stringify(next));
+      } catch {
+        // Ignore storage failures
+      }
+      return next;
+    });
+  };
+
+  const resetVisitedSections = () => {
+    setVisitedSections([]);
+    if (!visitedStorageKey) return;
+    try {
+      localStorage.removeItem(visitedStorageKey);
+    } catch {
+      // Ignore storage failures
+    }
+  };
+
+  useEffect(() => {
+    if (!printMenuOpen) return;
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+      if (printMenuRef.current && !printMenuRef.current.contains(e.target as Node)) {
+        setPrintMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPrintMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [printMenuOpen]);
+
+  const triggerPrintWithOptions = () => {
+    setPrintMenuOpen(false);
+    document.body.classList.toggle('print-compact', printCompact);
+    document.body.classList.toggle('print-hide-examples', printHideExamples);
+
+    const cleanup = () => {
+      document.body.classList.remove('print-compact', 'print-hide-examples');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    window.setTimeout(() => {
+      window.print();
+      window.setTimeout(cleanup, 1200);
+    }, 60);
+  };
 
   useEffect(() => {
     const onScroll = () => {
@@ -209,6 +311,8 @@ export function FichePage({
     setRecitationMode(false);
     setCollapsedSections({});
     setMobileTocSheetOpen(false);
+    setActiveHighlightId(null);
+    setPrintMenuOpen(false);
     if (fiche) {
       recordRecentFiche(fiche);
       recordActivityRef.current?.();
@@ -244,17 +348,21 @@ export function FichePage({
     return () => window.removeEventListener('keydown', onKey);
   }, [zenMode, mobileTocSheetOpen]);
 
-  // Scroll spy for interactive TOC
+  // Scroll spy for interactive TOC + automatic chapter visited tracking
   useEffect(() => {
     if (!fiche || activeTab !== 'cours') return;
     const ids = fiche.headings.map((h) => h.id);
     if (ids.length === 0) return;
+    const h2Set = new Set(fiche.headings.filter((h) => h.level === 2).map((h) => h.id));
 
     const observer = new IntersectionObserver(
       (entries) => {
         const visible = entries.find((e) => e.isIntersecting);
         if (visible?.target.id) {
           setActiveHeadingId(visible.target.id);
+          if (h2Set.has(visible.target.id)) {
+            markSectionVisited(visible.target.id);
+          }
         }
       },
       { rootMargin: '-90px 0px -65% 0px', threshold: 0.1 },
@@ -371,6 +479,20 @@ export function FichePage({
   const currentStatus = getFicheStatus(fiche.id);
   const isFicheFavorite = favoriteFicheIds.includes(fiche.id);
   const notesCount = note.highlights.length + (note.content.trim() ? 1 : 0);
+  const h2Headings = fiche.headings.filter((h) => h.level === 2);
+  const visitedH2Count = h2Headings.filter((h) => visitedSections.includes(h.id)).length;
+  const chaptersPct =
+    h2Headings.length > 0 ? Math.round((visitedH2Count / h2Headings.length) * 100) : 0;
+  const activeHighlight = activeHighlightId
+    ? note.highlights.find((h) => h.id === activeHighlightId) ?? null
+    : null;
+
+  const handleOpenHighlight = (hlId: string) => {
+    const found = note.highlights.find((h) => h.id === hlId);
+    if (!found) return;
+    setActiveHighlightId(hlId);
+    setHlCommentDraft(found.comment ?? '');
+  };
   const remainingMinutes = Math.max(
     1,
     Math.round(fiche.duree_lecture * (1 - readProgress / 100)),
@@ -406,6 +528,9 @@ export function FichePage({
 
   const jumpToHeading = (id: string) => {
     setActiveHeadingId(id);
+    if (fiche.headings.some((h) => h.id === id && h.level === 2)) {
+      markSectionVisited(id);
+    }
     setMobileTocSheetOpen(false);
     setCollapsedSections((prev) => ({ ...prev, [id]: false }));
     if (mobileTocRef.current) {
@@ -510,25 +635,7 @@ export function FichePage({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 sm:gap-2.5">
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
-                <input
-                  type="checkbox"
-                  checked={includeExtrasInPrint}
-                  onChange={(e) => setIncludeExtrasInPrint(e.target.checked)}
-                  className="rounded border-slate-300"
-                />
-                Inclure Flashcards &amp; QCM
-              </label>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
-                <input
-                  type="checkbox"
-                  checked={includeNotesInPrint}
-                  onChange={(e) => setIncludeNotesInPrint(e.target.checked)}
-                  className="rounded border-slate-300"
-                />
-                Inclure mes notes
-              </label>
+            <div className="flex flex-wrap items-center gap-2">
               {onToggleFavorite ? (
                 <button
                   type="button"
@@ -565,14 +672,101 @@ export function FichePage({
                   Modifier la fiche
                 </button>
               ) : null}
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                <Printer className="h-4 w-4" aria-hidden="true" />
-                Imprimer / PDF
-              </button>
+
+              {/* Popover Options d'impression A4 */}
+              <div ref={printMenuRef} className="relative hidden sm:block">
+                <button
+                  type="button"
+                  onClick={() => setPrintMenuOpen((o) => !o)}
+                  aria-expanded={printMenuOpen}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <Printer className="h-4 w-4" aria-hidden="true" />
+                  Imprimer / PDF
+                  <ChevronDown className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                </button>
+
+                {printMenuOpen ? (
+                  <div
+                    role="dialog"
+                    aria-label="Options d'impression A4"
+                    className="animate-fade-slide-up absolute right-0 z-40 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+                  >
+                    <p className="text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+                      Options d’export PDF / A4
+                    </p>
+
+                    <div className="mt-3 space-y-2.5 text-xs">
+                      <div>
+                        <p className="mb-1.5 font-semibold text-slate-700 dark:text-slate-300">
+                          Densité de mise en page
+                        </p>
+                        <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+                          <button
+                            type="button"
+                            onClick={() => setPrintCompact(false)}
+                            className={`rounded-lg py-1 font-semibold transition ${
+                              !printCompact
+                                ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
+                                : 'text-slate-600 dark:text-slate-400'
+                            }`}
+                          >
+                            Standard
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPrintCompact(true)}
+                            className={`rounded-lg py-1 font-semibold transition ${
+                              printCompact
+                                ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
+                                : 'text-slate-600 dark:text-slate-400'
+                            }`}
+                          >
+                            Compact
+                          </button>
+                        </div>
+                      </div>
+
+                      <label className="flex cursor-pointer items-center gap-2 text-slate-700 dark:text-slate-300">
+                        <input
+                          type="checkbox"
+                          checked={printHideExamples}
+                          onChange={(e) => setPrintHideExamples(e.target.checked)}
+                          className="rounded border-slate-300"
+                        />
+                        Masquer les encarts Exemples
+                      </label>
+                      <label className="flex cursor-pointer items-center gap-2 text-slate-700 dark:text-slate-300">
+                        <input
+                          type="checkbox"
+                          checked={includeExtrasInPrint}
+                          onChange={(e) => setIncludeExtrasInPrint(e.target.checked)}
+                          className="rounded border-slate-300"
+                        />
+                        Inclure Flashcards &amp; QCM
+                      </label>
+                      <label className="flex cursor-pointer items-center gap-2 text-slate-700 dark:text-slate-300">
+                        <input
+                          type="checkbox"
+                          checked={includeNotesInPrint}
+                          onChange={(e) => setIncludeNotesInPrint(e.target.checked)}
+                          className="rounded border-slate-300"
+                        />
+                        Inclure mes notes personnelles
+                      </label>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={triggerPrintWithOptions}
+                      className="mt-4 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                    >
+                      <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                      Lancer l’impression / PDF
+                    </button>
+                  </div>
+                ) : null}
+              </div>
             </div>
           </div>
 
@@ -896,6 +1090,7 @@ export function FichePage({
                   highlights={note.highlights}
                   textScale={textScale}
                   recitationMode={recitationMode}
+                  onHighlightClick={handleOpenHighlight}
                 />
               ) : (
                 <div className="space-y-6">
@@ -905,6 +1100,7 @@ export function FichePage({
                       highlights={note.highlights}
                       textScale={textScale}
                       recitationMode={recitationMode}
+                      onHighlightClick={handleOpenHighlight}
                     />
                   ) : null}
 
@@ -954,6 +1150,7 @@ export function FichePage({
                             highlights={note.highlights}
                             textScale={textScale}
                             recitationMode={recitationMode}
+                            onHighlightClick={handleOpenHighlight}
                           />
                         </div>
                       </section>
@@ -1073,38 +1270,168 @@ export function FichePage({
             ) : null}
           </div>
 
-          {/* Sommaire interactif latéral sur PC */}
-          {!zenMode && fiche.headings.length > 0 ? (
+          {/* Colonne latérale sticky sur PC : bascule Sommaire / Notes en marge */}
+          {!zenMode ? (
             <aside className="no-print hidden lg:block">
-              <div className="sticky top-22 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-                <p className="mb-3 flex items-center gap-2 text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-                  <ListTree className={`h-3.5 w-3.5 ${colors.accentText}`} aria-hidden="true" />
-                  Sommaire
-                </p>
-                <nav aria-label="Sommaire de la fiche" className="max-h-[70vh] space-y-1 overflow-y-auto pr-1">
-                  {fiche.headings.map((h) => {
-                    const isActive = activeHeadingId === h.id;
-                    return (
-                      <a
-                        key={h.id}
-                        href={`#${h.id}`}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          jumpToHeading(h.id);
-                        }}
-                        className={`block rounded-lg px-2.5 py-1.5 text-xs leading-snug transition ${
-                          h.level === 3 ? 'pl-5' : h.level === 4 ? 'pl-7' : 'font-medium'
-                        } ${
-                          isActive
-                            ? `${colors.softBg} font-semibold`
-                            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-100'
-                        }`}
+              <div className="sticky top-32 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+                <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setSidebarTab('toc')}
+                    className={`inline-flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-semibold transition ${
+                      sidebarTab === 'toc'
+                        ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    <ListTree className="h-3.5 w-3.5" aria-hidden="true" />
+                    Sommaire
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSidebarTab('notes')}
+                    className={`inline-flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-semibold transition ${
+                      sidebarTab === 'notes'
+                        ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    <NotebookPen className="h-3.5 w-3.5" aria-hidden="true" />
+                    Notes {notesCount > 0 ? `(${notesCount})` : ''}
+                  </button>
+                </div>
+
+                {sidebarTab === 'toc' ? (
+                  <>
+                    {h2Headings.length > 0 ? (
+                      <div className="mb-3 space-y-1.5 rounded-xl bg-slate-50 px-2.5 py-2 dark:bg-slate-950/60">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-semibold text-slate-600 dark:text-slate-300">
+                            {visitedH2Count} / {h2Headings.length} chapitres parcourus
+                          </span>
+                          {visitedH2Count > 0 ? (
+                            <button
+                              type="button"
+                              onClick={resetVisitedSections}
+                              className="text-[10px] font-semibold text-slate-400 hover:text-indigo-600"
+                            >
+                              RAZ
+                            </button>
+                          ) : null}
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                          <div
+                            className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                            style={{ width: `${chaptersPct}%` }}
+                          />
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {fiche.headings.length === 0 ? (
+                      <p className="py-4 text-center text-xs text-slate-400">
+                        Aucun chapitre détecté.
+                      </p>
+                    ) : (
+                      <nav aria-label="Sommaire de la fiche" className="max-h-[60vh] space-y-1 overflow-y-auto pr-1">
+                        {fiche.headings.map((h) => {
+                          const isActive = activeHeadingId === h.id;
+                          const isH2 = h.level === 2;
+                          const isVisited = isH2 && visitedSections.includes(h.id);
+                          return (
+                            <div key={h.id} className="flex items-start gap-1">
+                              {isH2 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleSectionVisited(h.id)}
+                                  title={
+                                    isVisited
+                                      ? 'Marquer ce chapitre comme non parcouru'
+                                      : 'Marquer ce chapitre comme parcouru'
+                                  }
+                                  aria-label={
+                                    isVisited
+                                      ? `Chapitre ${h.text} parcouru`
+                                      : `Marquer ${h.text} comme parcouru`
+                                  }
+                                  className="mt-1.5 shrink-0 text-slate-300 hover:text-emerald-600 dark:text-slate-600"
+                                >
+                                  {isVisited ? (
+                                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
+                                  ) : (
+                                    <Circle className="h-3.5 w-3.5" aria-hidden="true" />
+                                  )}
+                                </button>
+                              ) : null}
+                              <a
+                                href={`#${h.id}`}
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  jumpToHeading(h.id);
+                                }}
+                                className={`block min-w-0 flex-1 rounded-lg px-2 py-1.5 text-xs leading-snug transition ${
+                                  h.level === 3 ? 'pl-5' : h.level === 4 ? 'pl-7' : 'font-medium'
+                                } ${
+                                  isActive
+                                    ? `${colors.softBg} font-semibold`
+                                    : isVisited
+                                      ? 'text-slate-500 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800/60'
+                                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-100'
+                                }`}
+                              >
+                                {h.text}
+                              </a>
+                            </div>
+                          );
+                        })}
+                      </nav>
+                    )}
+                  </>
+                ) : (
+                  <div className="space-y-3">
+                    <textarea
+                      rows={8}
+                      value={note.content}
+                      onChange={(e) => updateNoteContent(e.target.value, false)}
+                      placeholder="Prends des notes ici en lisant le cours…"
+                      aria-label="Notes rapides en marge du cours"
+                      className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs leading-relaxed text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span>
+                        {savingState === 'saving'
+                          ? 'Sauvegarde…'
+                          : savingState === 'error'
+                            ? 'Erreur'
+                            : 'Enregistré'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => selectTab('notes')}
+                        className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
                       >
-                        {h.text}
-                      </a>
-                    );
-                  })}
-                </nav>
+                        Vue complète →
+                      </button>
+                    </div>
+                    {note.highlights.length > 0 ? (
+                      <div className="max-h-40 space-y-1.5 overflow-y-auto border-t border-slate-100 pt-2 dark:border-slate-800">
+                        <p className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">
+                          Surlignages ({note.highlights.length})
+                        </p>
+                        {note.highlights.slice(0, 6).map((hl) => (
+                          <button
+                            key={hl.id}
+                            type="button"
+                            onClick={() => handleOpenHighlight(hl.id)}
+                            className="block w-full rounded-lg border border-slate-200 bg-slate-50 p-2 text-left text-[11px] text-slate-700 hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
+                          >
+                            <span className="line-clamp-2">« {hl.text} »</span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                )}
               </div>
             </aside>
           ) : null}
@@ -1191,23 +1518,56 @@ export function FichePage({
               </div>
             </div>
             <nav className="max-h-[58dvh] space-y-1 overflow-y-auto p-4">
+              {h2Headings.length > 0 ? (
+                <div className="mb-3 space-y-1 rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-950/60">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    <span>
+                      {visitedH2Count} / {h2Headings.length} chapitres parcourus
+                    </span>
+                    <span>{chaptersPct}%</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                    <div
+                      className="h-full rounded-full bg-emerald-500 transition-all"
+                      style={{ width: `${chaptersPct}%` }}
+                    />
+                  </div>
+                </div>
+              ) : null}
               {fiche.headings.map((h) => {
                 const isActive = activeHeadingId === h.id;
+                const isH2 = h.level === 2;
+                const isVisited = isH2 && visitedSections.includes(h.id);
                 return (
-                  <button
-                    key={h.id}
-                    type="button"
-                    onClick={() => jumpToHeading(h.id)}
-                    className={`block w-full rounded-xl px-3 py-2 text-left text-xs transition ${
-                      h.level === 3 ? 'pl-6' : h.level === 4 ? 'pl-9' : 'font-semibold'
-                    } ${
-                      isActive
-                        ? `${colors.softBg} font-bold`
-                        : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    {h.text}
-                  </button>
+                  <div key={h.id} className="flex items-center gap-1.5">
+                    {isH2 ? (
+                      <button
+                        type="button"
+                        onClick={() => toggleSectionVisited(h.id)}
+                        aria-label={isVisited ? 'Marquer non parcouru' : 'Marquer parcouru'}
+                        className="shrink-0 p-1 text-slate-300 hover:text-emerald-600 dark:text-slate-600"
+                      >
+                        {isVisited ? (
+                          <CheckCircle2 className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+                        ) : (
+                          <Circle className="h-4 w-4" aria-hidden="true" />
+                        )}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => jumpToHeading(h.id)}
+                      className={`block min-w-0 flex-1 rounded-xl px-3 py-2 text-left text-xs transition ${
+                        h.level === 3 ? 'pl-8' : h.level === 4 ? 'pl-11' : 'font-semibold'
+                      } ${
+                        isActive
+                          ? `${colors.softBg} font-bold`
+                          : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {h.text}
+                    </button>
+                  </div>
                 );
               })}
             </nav>
@@ -1401,6 +1761,63 @@ export function FichePage({
         matiereNom={matiere.nom}
         initialSectionId={shareSectionId}
       />
+
+      {/* Bulle contextuelle au clic sur un passage surligné */}
+      {activeHighlight ? (
+        <div
+          role="dialog"
+          aria-label="Annotation du surlignage"
+          className="no-print animate-fade-slide-up fixed bottom-20 left-1/2 z-[68] w-[calc(100vw-1.5rem)] max-w-md -translate-x-1/2 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl sm:bottom-6 dark:border-slate-700 dark:bg-slate-900"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
+              <Highlighter className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+              Passage surligné
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveHighlightId(null)}
+              aria-label="Fermer"
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+          <p className="mt-1.5 line-clamp-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs italic text-slate-600 dark:bg-slate-950 dark:text-slate-300">
+            « {activeHighlight.text} »
+          </p>
+          <textarea
+            rows={2}
+            value={hlCommentDraft}
+            onChange={(e) => setHlCommentDraft(e.target.value)}
+            placeholder="Ajouter ou modifier un commentaire…"
+            className="mt-2.5 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+          />
+          <div className="mt-2.5 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                removeHighlight(activeHighlight.id);
+                setActiveHighlightId(null);
+              }}
+              className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-400"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Supprimer
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                updateHighlightComment(activeHighlight.id, hlCommentDraft);
+                setActiveHighlightId(null);
+              }}
+              className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              Enregistrer
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

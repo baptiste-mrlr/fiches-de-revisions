@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -9,7 +9,6 @@ import {
   ChevronDown,
   Clock,
   Cloud,
-  Download,
   FileText,
   Flame,
   History,
@@ -23,7 +22,7 @@ import {
   Sparkles,
   Star,
   Target,
-  Upload,
+  UserCog,
   X,
 } from 'lucide-react';
 import type { ContentIndex, Fiche, FicheStatutRevision, UserProgress } from '../types';
@@ -37,8 +36,6 @@ interface DashboardPageProps {
   progress: UserProgress;
   getFicheStatus: (ficheId: string) => FicheStatutRevision;
   lastVisitedFiche: Fiche | null;
-  onExportProgress: () => void;
-  onImportProgress: (file: File) => Promise<{ ok: boolean; message: string }>;
   onSetMatiereExamDate: (matiereSlug: string, isoDate: string | null) => void;
   isSignedIn: boolean;
   displayName?: string | null;
@@ -82,8 +79,6 @@ export function DashboardPage({
   progress,
   getFicheStatus,
   lastVisitedFiche,
-  onExportProgress,
-  onImportProgress,
   onSetMatiereExamDate,
   isSignedIn,
   displayName,
@@ -95,8 +90,6 @@ export function DashboardPage({
   onOpenInstallApp,
   onDismissInstallBanner,
 }: DashboardPageProps) {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [importFeedback, setImportFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const [statusFilter, setStatusFilter] = useState<FilterKey>('all');
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
@@ -181,14 +174,6 @@ export function DashboardPage({
     }
     return index.fiches.filter((f) => getFicheStatus(f.id) === statusFilter);
   }, [index.fiches, statusFilter, getFicheStatus, favoriteFicheSet]);
-
-  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const res = await onImportProgress(file);
-    setImportFeedback(res);
-    e.target.value = '';
-  };
 
   const recentMatiere = lastVisitedFiche ? matiereBySlug.get(lastVisitedFiche.matiere) : undefined;
   const recentColors = recentMatiere ? getMatiereColors(recentMatiere.couleur) : undefined;
@@ -337,13 +322,12 @@ export function DashboardPage({
             </div>
           </div>
 
-          <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white/90 p-4 shadow-xs sm:min-w-[310px] dark:border-slate-800 dark:bg-slate-950/70">
+          <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white/90 p-4 shadow-xs sm:min-w-[290px] dark:border-slate-800 dark:bg-slate-950/70">
             <div className="flex items-center gap-4">
               <ProgressRing
                 percent={globalPercent}
-                size={76}
+                size={74}
                 strokeWidth={7}
-                colorHex="#4f46e5"
                 sublabel="maîtrise"
               />
               <div className="flex-1 space-y-1 text-xs">
@@ -367,83 +351,87 @@ export function DashboardPage({
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={onExportProgress}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                Exporter JSON
-              </button>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                Importer JSON
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/json,.json"
-                onChange={handleImportFile}
-                className="hidden"
-                aria-label="Importer un fichier JSON de progression"
-              />
-            </div>
-            {importFeedback ? (
-              <p
-                className={`text-xs font-medium ${
-                  importFeedback.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
-                }`}
-              >
-                {importFeedback.message}
-              </p>
-            ) : null}
+            <Link
+              to="/profil"
+              className="inline-flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-white hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-700"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <UserCog className="h-3.5 w-3.5 text-indigo-500" aria-hidden="true" />
+                Mon profil, stats &amp; sauvegarde
+              </span>
+              <ArrowRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+            </Link>
           </div>
         </div>
       </section>
 
-      {/* Carte « Reprendre ma dernière révision » */}
-      {lastVisitedFiche && recentMatiere && recentColors ? (
-        <Link
-          to={`/matiere/${lastVisitedFiche.matiere}/${lastVisitedFiche.slug}`}
-          className={`group flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs transition hover:-translate-y-0.5 hover:shadow-md sm:flex-row sm:items-center dark:border-slate-800 ${recentColors.heroGradient} ${recentColors.border}`}
-        >
-          <div className="flex items-start gap-3.5">
-            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${recentColors.iconBg}`}>
-              <History className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div className="space-y-0.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={`text-xs font-bold tracking-wide uppercase ${recentColors.accentText}`}>
-                  Reprendre ma dernière révision
-                </span>
-                <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${recentColors.badge}`}>
-                  {recentMatiere.nomCourt}
-                </span>
-              </div>
-              <h2 className="text-base font-bold text-slate-900 sm:text-lg dark:text-slate-50">
-                {lastVisitedFiche.titre}
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {lastVisitedFiche.chapitre} · {lastVisitedFiche.flashcards.length} flashcards ·{' '}
-                {lastVisitedFiche.qcm.length} QCM
-              </p>
-            </div>
-          </div>
+      {/* Barre d'action compacte : Reprendre + Prochaine priorité fusionnées */}
+      {(() => {
+        const showBoth =
+          Boolean(lastVisitedFiche && smartRecommendedFiche && lastVisitedFiche.id !== smartRecommendedFiche.id);
+        const recommendedMatiere = smartRecommendedFiche
+          ? matiereBySlug.get(smartRecommendedFiche.matiere)
+          : undefined;
+        const recommendedColors = recommendedMatiere
+          ? getMatiereColors(recommendedMatiere.couleur)
+          : undefined;
 
-          <span
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold text-white shadow-xs transition group-hover:opacity-95"
-            style={{ backgroundColor: recentColors.hex }}
-          >
-            Continuer la fiche
-            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-          </span>
-        </Link>
-      ) : null}
+        if (!lastVisitedFiche && !smartRecommendedFiche) return null;
+
+        return (
+          <div className={`grid gap-3 ${showBoth ? 'sm:grid-cols-2' : 'grid-cols-1'}`}>
+            {lastVisitedFiche && recentMatiere && recentColors ? (
+              <Link
+                to={`/matiere/${lastVisitedFiche.matiere}/${lastVisitedFiche.slug}`}
+                className={`group flex items-center justify-between gap-3 rounded-2xl border border-slate-200 px-4 py-3.5 shadow-2xs transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 ${recentColors.heroGradient} ${recentColors.border}`}
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${recentColors.iconBg}`}>
+                    <History className="h-4.5 w-4.5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className={`text-[11px] font-bold tracking-wide uppercase ${recentColors.accentText}`}>
+                      Reprendre · {recentMatiere.nomCourt}
+                    </p>
+                    <h2 className="truncate text-sm font-bold text-slate-900 dark:text-slate-50">
+                      {lastVisitedFiche.titre}
+                    </h2>
+                  </div>
+                </div>
+                <ArrowRight
+                  className={`h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5 ${recentColors.accentText}`}
+                  aria-hidden="true"
+                />
+              </Link>
+            ) : null}
+
+            {showBoth && smartRecommendedFiche && recommendedMatiere && recommendedColors ? (
+              <Link
+                to={`/matiere/${smartRecommendedFiche.matiere}/${smartRecommendedFiche.slug}`}
+                className={`group flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-2xs transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 ${recommendedColors.border}`}
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${recommendedColors.iconBg}`}>
+                    <Target className="h-4.5 w-4.5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold tracking-wide text-indigo-600 uppercase dark:text-indigo-400">
+                      Priorité · {recommendedMatiere.nomCourt}
+                    </p>
+                    <h2 className="truncate text-sm font-bold text-slate-900 dark:text-slate-50">
+                      {smartRecommendedFiche.titre}
+                    </h2>
+                  </div>
+                </div>
+                <ArrowRight
+                  className="h-4 w-4 shrink-0 text-indigo-500 transition-transform group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </Link>
+            ) : null}
+          </div>
+        );
+      })()}
 
       {/* Calendrier des partiels par matière */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">

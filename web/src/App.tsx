@@ -132,8 +132,6 @@ function AppShell() {
                 progress={progress}
                 getFicheStatus={getFicheStatus}
                 lastVisitedFiche={lastVisitedFiche}
-                onExportProgress={exportProgressJson}
-                onImportProgress={importProgressJson}
                 onSetMatiereExamDate={setMatiereExamDate}
                 isSignedIn={Boolean(user)}
                 displayName={user?.displayName}

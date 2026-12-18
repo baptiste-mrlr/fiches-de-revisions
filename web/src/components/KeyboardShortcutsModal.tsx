@@ -21,6 +21,7 @@ const SECTIONS = [
     Icon: Layers,
     items: [
       { keys: ['Espace'], label: 'Retourner la carte (recto / verso)' },
+      { keys: ['1', '2'], label: 'Marquer : 1 = À revoir · 2 = Je maîtrise' },
       { keys: ['←', '→'], label: 'Naviguer entre carte précédente et suivante' },
       { keys: ['Glisser ↔'], label: 'Sur mobile : droite = Je maîtrise, gauche = À revoir' },
     ],

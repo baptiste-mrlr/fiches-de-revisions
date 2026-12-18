@@ -43,6 +43,8 @@ export function QuizRunner({
   });
   const [subsetIds, setSubsetIds] = useState<string[] | null>(null);
   const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [examMode, setExamMode] = useState(false);
+  const [examSubmitted, setExamSubmitted] = useState(false);
   const [recordedRun, setRecordedRun] = useState(false);
   const [focusIdx, setFocusIdx] = useState(0);
 
@@ -71,6 +73,7 @@ export function QuizRunner({
 
   const answeredCount = activeQuestions.filter((q) => answers[q.id] !== undefined).length;
   const allAnswered = activeQuestions.length > 0 && answeredCount === activeQuestions.length;
+  const showResults = examMode ? examSubmitted : allAnswered;
 
   const correctCount = activeQuestions.filter((q) => answers[q.id] === q.reponse_index).length;
   const wrongIds = activeQuestions
@@ -80,6 +83,10 @@ export function QuizRunner({
   const handleSelectOption = useCallback(
     (questionId: string, optionIdx: number) => {
       setAnswers((prev) => {
+        if (examMode) {
+          if (examSubmitted) return prev;
+          return { ...prev, [questionId]: optionIdx };
+        }
         if (prev[questionId] !== undefined) return prev;
         const nextAnswers = { ...prev, [questionId]: optionIdx };
 
@@ -91,8 +98,17 @@ export function QuizRunner({
         return nextAnswers;
       });
     },
-    [subsetIds, activeQuestions, recordedRun, onComplete],
+    [examMode, examSubmitted, subsetIds, activeQuestions, recordedRun, onComplete],
   );
+
+  const handleSubmitExam = () => {
+    setExamSubmitted(true);
+    if (!subsetIds && !recordedRun) {
+      const finalScore = activeQuestions.filter((q) => answers[q.id] === q.reponse_index).length;
+      onComplete(finalScore, activeQuestions.length);
+      setRecordedRun(true);
+    }
+  };
 
   // Keyboard shortcuts (A/B/C/D or 1-4, Enter / ArrowRight for next) in Focus mode
   useEffect(() => {
@@ -116,7 +132,7 @@ export function QuizRunner({
                 : -1;
 
       if (optionIdx >= 0 && optionIdx < currentFocusQuestion.options.length) {
-        if (answers[currentFocusQuestion.id] === undefined) {
+        if (examMode ? !examSubmitted : answers[currentFocusQuestion.id] === undefined) {
           e.preventDefault();
           handleSelectOption(currentFocusQuestion.id, optionIdx);
         }
@@ -143,6 +159,7 @@ export function QuizRunner({
   const handleRestartAll = () => {
     setSubsetIds(null);
     setAnswers({});
+    setExamSubmitted(false);
     setRecordedRun(false);
     setFocusIdx(0);
   };
@@ -151,6 +168,7 @@ export function QuizRunner({
     if (wrongIds.length === 0) return;
     setSubsetIds(wrongIds);
     setAnswers({});
+    setExamSubmitted(false);
     setRecordedRun(false);
     setFocusIdx(0);
   };
@@ -159,6 +177,7 @@ export function QuizRunner({
     if (favoriteInQuizIds.length === 0) return;
     setSubsetIds(favoriteInQuizIds);
     setAnswers({});
+    setExamSubmitted(false);
     setRecordedRun(false);
     setFocusIdx(0);
   };
@@ -169,6 +188,8 @@ export function QuizRunner({
   const renderQuestionCard = (q: QcmQuestion, qIdx: number) => {
     const chosen = answers[q.id];
     const isAnswered = chosen !== undefined;
+    const revealCorrection = examMode ? examSubmitted : isAnswered;
+    const isLocked = examMode ? examSubmitted : isAnswered;
     const isCorrect = chosen === q.reponse_index;
 
     return (
@@ -213,7 +234,7 @@ export function QuizRunner({
 
             let btnStyle =
               'border-slate-200 bg-slate-50/70 text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/50 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:border-indigo-700';
-            if (isAnswered) {
+            if (revealCorrection) {
               if (isThisRight) {
                 btnStyle =
                   'border-emerald-500 bg-emerald-50 text-emerald-950 dark:border-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-100';
@@ -224,13 +245,16 @@ export function QuizRunner({
                 btnStyle =
                   'border-slate-200 bg-white opacity-60 dark:border-slate-800 dark:bg-slate-900';
               }
+            } else if (isThisChosen) {
+              btnStyle =
+                'border-indigo-500 bg-indigo-50 text-indigo-950 ring-1 ring-indigo-500/30 dark:border-indigo-500 dark:bg-indigo-950/50 dark:text-indigo-100';
             }
 
             return (
               <button
                 key={optIdx}
                 type="button"
-                disabled={isAnswered}
+                disabled={isLocked}
                 onClick={() => handleSelectOption(q.id, optIdx)}
                 className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left text-sm transition ${btnStyle}`}
               >
@@ -240,10 +264,10 @@ export function QuizRunner({
                   </span>
                   <InlineMarkdown content={opt} />
                 </span>
-                {isAnswered && isThisRight ? (
+                {revealCorrection && isThisRight ? (
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                 ) : null}
-                {isAnswered && isThisChosen && !isThisRight ? (
+                {revealCorrection && isThisChosen && !isThisRight ? (
                   <XCircle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden="true" />
                 ) : null}
               </button>
@@ -251,7 +275,7 @@ export function QuizRunner({
           })}
         </div>
 
-        {isAnswered ? (
+        {revealCorrection ? (
           <div
             className={`mt-4 rounded-xl border p-3.5 text-xs leading-relaxed sm:ml-8 sm:text-sm ${
               isCorrect
@@ -277,11 +301,30 @@ export function QuizRunner({
               : `Entraînement partiel : ${questions.length} questions`}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Progression : {answeredCount} / {activeQuestions.length} · Score actuel : {correctCount}
+            Progression : {answeredCount} / {activeQuestions.length}
+            {examMode && !examSubmitted ? ' · Mode Examen (corrigé masqué)' : ` · Score actuel : ${correctCount}`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setExamMode((m) => !m);
+              setExamSubmitted(false);
+              setAnswers({});
+              setRecordedRun(false);
+              setFocusIdx(0);
+            }}
+            aria-pressed={examMode}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+              examMode
+                ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+            }`}
+          >
+            {examMode ? 'Mode Examen ✓' : 'Corrigé à la fin'}
+          </button>
           <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-950">
             <button
               type="button"
@@ -393,7 +436,24 @@ export function QuizRunner({
         </ol>
       )}
 
-      {allAnswered ? (
+      {examMode && !examSubmitted && answeredCount > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 dark:border-indigo-900/60 dark:bg-indigo-950/40">
+          <span className="text-xs font-semibold text-indigo-900 dark:text-indigo-200">
+            {allAnswered
+              ? 'Toutes les questions ont une réponse ! Prêt à corriger ?'
+              : `${answeredCount} / ${activeQuestions.length} question(s) complétée(s).`}
+          </span>
+          <button
+            type="button"
+            onClick={handleSubmitExam}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-indigo-700"
+          >
+            Terminer et corriger le QCM
+          </button>
+        </div>
+      ) : null}
+
+      {showResults ? (
         <div className="flex flex-col justify-between gap-4 rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50 via-white to-violet-50/50 p-5 shadow-xs sm:flex-row sm:items-center dark:border-indigo-900 dark:from-indigo-950/40 dark:via-slate-900 dark:to-slate-900">
           <div className="flex items-center gap-4">
             <ProgressRing

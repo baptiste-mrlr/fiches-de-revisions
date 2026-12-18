@@ -20,22 +20,77 @@
 :root[data-accent="violet"] {
   --accent-tab: #7c3aed;
   --accent-soft: #f5f3ff;
+  --color-indigo-50: #f5f3ff;
+  --color-indigo-100: #ede9fe;
+  --color-indigo-200: #ddd6fe;
+  --color-indigo-300: #c4b5fd;
+  --color-indigo-400: #a78bfa;
+  --color-indigo-500: #8b5cf6;
+  --color-indigo-600: #7c3aed;
+  --color-indigo-700: #6d28d9;
+  --color-indigo-800: #5b21b6;
+  --color-indigo-900: #4c1d95;
+  --color-indigo-950: #2e1065;
 }
 :root[data-accent="emerald"] {
   --accent-tab: #059669;
   --accent-soft: #ecfdf5;
+  --color-indigo-50: #ecfdf5;
+  --color-indigo-100: #d1fae5;
+  --color-indigo-200: #a7f3d0;
+  --color-indigo-300: #6ee7b7;
+  --color-indigo-400: #34d399;
+  --color-indigo-500: #10b981;
+  --color-indigo-600: #059669;
+  --color-indigo-700: #047857;
+  --color-indigo-800: #065f46;
+  --color-indigo-900: #064e3b;
+  --color-indigo-950: #022c22;
 }
 :root[data-accent="amber"] {
   --accent-tab: #d97706;
   --accent-soft: #fffbeb;
+  --color-indigo-50: #fffbeb;
+  --color-indigo-100: #fef3c7;
+  --color-indigo-200: #fde68a;
+  --color-indigo-300: #fcd34d;
+  --color-indigo-400: #fbbf24;
+  --color-indigo-500: #f59e0b;
+  --color-indigo-600: #d97706;
+  --color-indigo-700: #b45309;
+  --color-indigo-800: #92400e;
+  --color-indigo-900: #78350f;
+  --color-indigo-950: #451a03;
 }
 :root[data-accent="rose"] {
   --accent-tab: #e11d48;
   --accent-soft: #fff1f2;
+  --color-indigo-50: #fff1f2;
+  --color-indigo-100: #ffe4e6;
+  --color-indigo-200: #fecdd3;
+  --color-indigo-300: #fda4af;
+  --color-indigo-400: #fb7185;
+  --color-indigo-500: #f43f5e;
+  --color-indigo-600: #e11d48;
+  --color-indigo-700: #be123c;
+  --color-indigo-800: #9f1239;
+  --color-indigo-900: #881337;
+  --color-indigo-950: #4c0519;
 }
 :root[data-accent="sky"] {
   --accent-tab: #0284c7;
   --accent-soft: #f0f9ff;
+  --color-indigo-50: #f0f9ff;
+  --color-indigo-100: #e0f2fe;
+  --color-indigo-200: #bae6fd;
+  --color-indigo-300: #7dd3fc;
+  --color-indigo-400: #38bdf8;
+  --color-indigo-500: #0ea5e9;
+  --color-indigo-600: #0284c7;
+  --color-indigo-700: #0369a1;
+  --color-indigo-800: #075985;
+  --color-indigo-900: #0c4a6e;
+  --color-indigo-950: #082f49;
 }
 
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
@@ -68,6 +123,7 @@ html {
 }
 
 body {
+  font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   overflow-x: clip;
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -222,8 +278,8 @@ dialog[open] {
 
 /* Book / Serif reading typography mode */
 html[data-font="serif"] .fiche-prose {
-  font-family: Georgia, Cambria, "Times New Roman", Times, serif;
-  line-height: 1.74;
+  font-family: 'Newsreader', Georgia, Cambria, "Times New Roman", Times, serif;
+  line-height: 1.76;
 }
 
 /* Warm Sepia / Paper eye-comfort theme (non-print only) */
@@ -312,6 +368,12 @@ mark[data-revisel3-hl] {
   border-radius: 0.25rem;
   padding: 0.05em 0.18em;
   color: inherit;
+  cursor: pointer;
+  transition: filter 150ms ease;
+}
+
+mark[data-revisel3-hl]:hover {
+  filter: brightness(0.93);
 }
 
 mark[data-revisel3-hl="yellow"] {
@@ -384,6 +446,25 @@ mark[data-revisel3-hl="indigo"] {
   }
 
   .recitation-overlay {
+    display: none !important;
+  }
+
+  body.print-compact {
+    font-size: 9.2pt !important;
+    line-height: 1.38 !important;
+  }
+
+  body.print-compact .admonition-card {
+    padding: 7pt 9pt !important;
+    margin-block: 6pt !important;
+  }
+
+  body.print-compact .fiche-prose h2 {
+    margin-top: 12pt !important;
+    margin-bottom: 5pt !important;
+  }
+
+  body.print-hide-examples .admonition-exemple {
     display: none !important;
   }
 

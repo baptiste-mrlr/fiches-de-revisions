@@ -1,7 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, ChevronLeft, ChevronRight, RotateCcw, Shuffle, Star } from 'lucide-react';
 import type { Flashcard, FlashcardStatut } from '../types';
+import { getTodayLocalIso } from '../lib/storage';
 import { InlineMarkdown } from './RichMarkdown';
+
+const FC_DAILY_KEY = 'revisel3_fc_reviewed_today_v1';
+
+function loadFcReviewedToday(): number {
+  try {
+    const raw = localStorage.getItem(FC_DAILY_KEY);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw) as { date?: string; count?: number };
+    return parsed.date === getTodayLocalIso() ? Number(parsed.count) || 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveFcReviewedToday(count: number): void {
+  try {
+    localStorage.setItem(FC_DAILY_KEY, JSON.stringify({ date: getTodayLocalIso(), count }));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 interface FlashcardsDeckProps {
   cards: Flashcard[];
@@ -25,6 +47,15 @@ export function FlashcardsDeck({
   const [shuffledOrder, setShuffledOrder] = useState<string[] | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [reviewedToday, setReviewedToday] = useState<number>(() => loadFcReviewedToday());
+
+  const bumpReviewedToday = useCallback(() => {
+    setReviewedToday((prev) => {
+      const next = prev + 1;
+      saveFcReviewedToday(next);
+      return next;
+    });
+  }, []);
 
   // Touch swipe state
   const touchStartRef = useRef<{ x: number; y: number; lockedAxis: 'x' | 'y' | null } | null>(null);
@@ -72,6 +103,18 @@ export function FlashcardsDeck({
     setCurrentIndex((prev) => Math.min(prev + 1, Math.max(filteredCards.length - 1, 0)));
   }, [filteredCards.length]);
 
+  const handleMarkStatus = useCallback(
+    (cardId: string, status: FlashcardStatut, advance = true) => {
+      onSetStatus(cardId, status);
+      bumpReviewedToday();
+      if (advance) {
+        setFlipped(false);
+        setCurrentIndex((prev) => Math.min(prev + 1, Math.max(filteredCards.length - 1, 0)));
+      }
+    },
+    [onSetStatus, bumpReviewedToday, filteredCards.length],
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -85,11 +128,17 @@ export function FlashcardsDeck({
         goNext();
       } else if (e.key === 'ArrowLeft') {
         goPrev();
+      } else if (e.key === '1' && currentCard) {
+        e.preventDefault();
+        handleMarkStatus(currentCard.id, 'a_revoir', true);
+      } else if (e.key === '2' && currentCard) {
+        e.preventDefault();
+        handleMarkStatus(currentCard.id, 'maitrise', true);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [goNext, goPrev]);
+  }, [goNext, goPrev, currentCard, handleMarkStatus]);
 
   const handleShuffle = () => {
     const ids = [...cards.map((c) => c.id)];
@@ -133,17 +182,9 @@ export function FlashcardsDeck({
 
     if (start?.lockedAxis === 'x' && currentCard) {
       if (swipeDx >= SWIPE_THRESHOLD) {
-        onSetStatus(currentCard.id, 'maitrise');
-        setFlipped(false);
-        if (safeIndex < filteredCards.length - 1) {
-          setCurrentIndex((prev) => prev + 1);
-        }
+        handleMarkStatus(currentCard.id, 'maitrise', safeIndex < filteredCards.length - 1);
       } else if (swipeDx <= -SWIPE_THRESHOLD) {
-        onSetStatus(currentCard.id, 'a_revoir');
-        setFlipped(false);
-        if (safeIndex < filteredCards.length - 1) {
-          setCurrentIndex((prev) => prev + 1);
-        }
+        handleMarkStatus(currentCard.id, 'a_revoir', safeIndex < filteredCards.length - 1);
       }
     }
     setSwipeDx(0);
@@ -223,10 +264,15 @@ export function FlashcardsDeck({
           </select>
         </div>
 
-        <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
           <span className="font-medium">
             Maîtrisées : <strong className="text-emerald-600 dark:text-emerald-400">{masteredCount}</strong>/{cards.length}
           </span>
+          {reviewedToday > 0 ? (
+            <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+              {reviewedToday} vue{reviewedToday > 1 ? 's' : ''} aujourd’hui
+            </span>
+          ) : null}
           <button
             type="button"
             onClick={handleShuffle}
@@ -404,23 +450,17 @@ export function FlashcardsDeck({
 
             <button
               type="button"
-              onClick={() => {
-                onSetStatus(currentCard.id, 'a_revoir');
-                if (safeIndex < filteredCards.length - 1) goNext();
-              }}
+              onClick={() => handleMarkStatus(currentCard.id, 'a_revoir', safeIndex < filteredCards.length - 1)}
               className="min-h-11 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
             >
-              À revoir
+              À revoir <kbd className="ml-1 hidden rounded border border-amber-400/50 px-1 font-mono text-[10px] sm:inline">1</kbd>
             </button>
             <button
               type="button"
-              onClick={() => {
-                onSetStatus(currentCard.id, 'maitrise');
-                if (safeIndex < filteredCards.length - 1) goNext();
-              }}
+              onClick={() => handleMarkStatus(currentCard.id, 'maitrise', safeIndex < filteredCards.length - 1)}
               className="min-h-11 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-700"
             >
-              Je maîtrise
+              Je maîtrise <kbd className="ml-1 hidden rounded border border-white/35 px-1 font-mono text-[10px] sm:inline">2</kbd>
             </button>
           </div>
         </div>

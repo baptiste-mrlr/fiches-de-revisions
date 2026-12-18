@@ -228,7 +228,7 @@ export function Layout({
                 onClick={onOpenInstallApp}
                 title="Installer l’application mobile"
                 aria-label="Installer l’application mobile"
-                className="inline-flex h-9 w-9 lg:h-auto lg:w-auto items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white lg:px-3 lg:py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-700"
+                className="hidden sm:inline-flex h-9 w-9 lg:h-auto lg:w-auto items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white lg:px-3 lg:py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-700"
               >
                 <Smartphone className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
                 <span className="hidden lg:inline">Installer l’app</span>
@@ -652,6 +652,11 @@ export function Layout({
         onClose={() => setSearchOpen(false)}
         fiches={fiches}
         matieres={matieres}
+        isAdmin={isAdmin}
+        onChangeTheme={(theme) => onUpdatePreferences?.({ theme })}
+        onTogglePomodoro={() => setPomodoroOpen((o) => !o)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+        onOpenNewFiche={onOpenNewFiche}
       />
 
       <PomodoroWidget
