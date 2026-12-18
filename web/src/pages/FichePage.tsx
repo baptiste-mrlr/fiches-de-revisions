@@ -11,19 +11,27 @@ import {
   ChevronLeft,
   ChevronsUpDown,
   Clock,
+  ExternalLink,
   Eye,
   EyeOff,
+  FileText,
+  Globe,
+  GraduationCap,
+  HardDrive,
   Highlighter,
   Layers,
+  Link2,
   ListTree,
   Maximize2,
   Minimize2,
   NotebookPen,
   Pencil,
+  Plus,
   Printer,
   QrCode,
   Share2,
   Star,
+  Video,
   X,
 } from 'lucide-react';
 import type {
@@ -33,6 +41,7 @@ import type {
   FlashcardStatut,
   HighlightColor,
   QcmBestScore,
+  ResourceKind,
   UserFavorites,
   UserPreferences,
 } from '../types';
@@ -72,6 +81,42 @@ interface FichePageProps {
 
 type TabKey = 'cours' | 'flashcards' | 'qcm' | 'notes';
 type TextScale = 'sm' | 'md' | 'lg';
+
+const RESOURCE_META: Record<
+  ResourceKind,
+  { label: string; Icon: typeof Link2; cls: string }
+> = {
+  moodle: {
+    label: 'Moodle / IAE',
+    Icon: GraduationCap,
+    cls: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300',
+  },
+  drive: {
+    label: 'Drive / PDF',
+    Icon: HardDrive,
+    cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300',
+  },
+  video: {
+    label: 'Vidéo',
+    Icon: Video,
+    cls: 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300',
+  },
+  annale: {
+    label: 'Annale / Sujet',
+    Icon: FileText,
+    cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300',
+  },
+  article: {
+    label: 'Article / Site',
+    Icon: Globe,
+    cls: 'bg-sky-100 text-sky-700 dark:bg-sky-950/70 dark:text-sky-300',
+  },
+  autre: {
+    label: 'Ressource',
+    Icon: Link2,
+    cls: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  },
+};
 
 export function FichePage({
   index,
@@ -114,6 +159,16 @@ export function FichePage({
   const [includeNotesInPrint, setIncludeNotesInPrint] = useState<boolean>(false);
   const [selectedExcerpt, setSelectedExcerpt] = useState<string>('');
   const [highlightSavedFeedback, setHighlightSavedFeedback] = useState(false);
+  const [showBackToTop, setShowBackToTop] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setShowBackToTop(window.scrollY > 420);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const handleChangeTextScale = (nextScale: TextScale) => {
     saveUiPreferencesLocal({ ...uiPrefs, textScale: nextScale });
@@ -574,8 +629,8 @@ export function FichePage({
             </div>
           </header>
 
-          {/* Barre d'onglets (Cours / Flashcards / QCM / Mes notes) */}
-          <div className="no-print border-b border-slate-200 dark:border-slate-800">
+          {/* Barre d'onglets collante (Sticky) */}
+          <div className="no-print sticky-fiche-tabs sticky top-14 z-20 -mx-3.5 border-b border-slate-200 bg-slate-50/95 px-3.5 backdrop-blur-md sm:top-15 sm:-mx-6 sm:px-6 dark:border-slate-800 dark:bg-slate-950/95">
             <div
               {...({ focusgroup: 'tablist nomemory' } as Record<string, string>)}
               role="tablist"
@@ -908,6 +963,71 @@ export function FichePage({
               )}
             </article>
 
+            {/* Section Ressources & Liens utiles */}
+            {(fiche.ressources && fiche.ressources.length > 0) || isAdmin ? (
+              <section className="no-print rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-2 text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50">
+                    <Link2 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                    Ressources &amp; Liens utiles
+                    {fiche.ressources && fiche.ressources.length > 0 ? (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        {fiche.ressources.length}
+                      </span>
+                    ) : null}
+                  </h2>
+                  {isAdmin ? (
+                    <button
+                      type="button"
+                      onClick={() => onEditFiche(fiche, 'ressources')}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      Gérer les liens
+                    </button>
+                  ) : null}
+                </div>
+
+                {fiche.ressources && fiche.ressources.length > 0 ? (
+                  <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {fiche.ressources.map((res) => {
+                      const meta = RESOURCE_META[res.type] ?? RESOURCE_META.autre;
+                      const ResIcon = meta.Icon;
+                      return (
+                        <a
+                          key={res.id}
+                          href={res.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="group flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 transition hover:border-indigo-300 hover:bg-white dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-indigo-700"
+                        >
+                          <div className="flex min-w-0 items-start gap-2.5">
+                            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${meta.cls}`}>
+                              <ResIcon className="h-4 w-4" aria-hidden="true" />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate text-xs sm:text-sm font-bold text-slate-900 group-hover:text-indigo-700 dark:text-slate-100 dark:group-hover:text-indigo-300">
+                                {res.titre}
+                              </p>
+                              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                {meta.label}
+                                {res.description ? ` · ${res.description}` : ''}
+                              </p>
+                            </div>
+                          </div>
+                          <ExternalLink className="h-4 w-4 shrink-0 text-slate-400 group-hover:text-indigo-500" aria-hidden="true" />
+                        </a>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                    Aucun lien externe encore rattaché. Ajoute Moodle, Drive, vidéos ou annales depuis « Gérer les liens ».
+                  </p>
+                )}
+              </section>
+            ) : null}
+
             {/* Navigation Fiche précédente / Fiche suivante */}
             {!zenMode && (prevFiche || nextFiche) ? (
               <nav
@@ -990,6 +1110,25 @@ export function FichePage({
           ) : null}
         </div>
       </div>
+
+      {/* Bouton flottant Retour en haut */}
+      {showBackToTop ? (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label="Retour en haut de la page"
+          title="Retour en haut"
+          className="no-print fixed right-4 z-25 inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-lg backdrop-blur-md transition hover:-translate-y-0.5 hover:border-indigo-300 hover:text-indigo-600 lg:right-6 lg:bottom-6 dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200"
+          style={{
+            bottom:
+              activeTab === 'cours' && fiche.headings.length > 0 && !zenMode
+                ? 'calc(8rem + env(safe-area-inset-bottom))'
+                : 'calc(4.6rem + env(safe-area-inset-bottom))',
+          }}
+        >
+          <ArrowUp className="h-4 w-4" aria-hidden="true" />
+        </button>
+      ) : null}
 
       {/* Bouton flottant mobile « Sommaire » au-dessus de MobileBottomNav */}
       {activeTab === 'cours' && fiche.headings.length > 0 && !zenMode ? (

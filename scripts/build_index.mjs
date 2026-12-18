@@ -257,6 +257,34 @@ function main() {
         reponse_index: Number(q.reponse_index),
         explication: String(q.explication),
       })),
+      ...(Array.isArray(frontmatter.ressources)
+        ? {
+            ressources: frontmatter.ressources
+              .filter(
+                (r) =>
+                  r &&
+                  typeof r === 'object' &&
+                  typeof r.titre === 'string' &&
+                  r.titre.trim() &&
+                  typeof r.url === 'string' &&
+                  /^https?:\/\//i.test(r.url.trim()),
+              )
+              .slice(0, 40)
+              .map((r, index) => {
+                const validTypes = ['moodle', 'drive', 'video', 'article', 'annale', 'autre'];
+                const type = validTypes.includes(String(r.type)) ? String(r.type) : 'autre';
+                return {
+                  id: typeof r.id === 'string' && r.id.trim() ? r.id.trim() : `${frontmatter.id}-res-${index + 1}`,
+                  titre: r.titre.trim(),
+                  url: r.url.trim(),
+                  type,
+                  ...(typeof r.description === 'string' && r.description.trim()
+                    ? { description: r.description.trim() }
+                    : {}),
+                };
+              }),
+          }
+        : {}),
       body,
       searchText: buildPlainSearchText(frontmatter, body),
     });

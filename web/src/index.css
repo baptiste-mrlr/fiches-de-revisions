@@ -234,7 +234,8 @@ html[data-font="serif"] .fiche-prose {
   }
 
   html[data-theme="sepia"] header,
-  html[data-theme="sepia"] nav[aria-label="Navigation principale mobile"] {
+  html[data-theme="sepia"] nav[aria-label="Navigation principale mobile"],
+  html[data-theme="sepia"] .sticky-fiche-tabs {
     background-color: rgba(250, 244, 230, 0.94) !important;
     border-color: #e2d5ba !important;
   }

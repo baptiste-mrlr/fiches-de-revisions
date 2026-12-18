@@ -43,6 +43,7 @@ interface AdminDashboardPageProps {
     statut: 'publie' | 'brouillon';
     flashcards: Fiche['flashcards'];
     qcm: Fiche['qcm'];
+    ressources?: Fiche['ressources'];
     body: string;
     isCustom?: boolean;
   }) => Promise<void>;
@@ -169,6 +170,7 @@ export function AdminDashboardPage({
         statut: draft.statut,
         flashcards: draft.flashcards,
         qcm: draft.qcm,
+        ressources: draft.ressources,
         body: draft.body,
         isCustom: !staticIds.has(draft.id),
       });
@@ -202,6 +204,7 @@ export function AdminDashboardPage({
         statut: nextStatut,
         flashcards: fiche.flashcards,
         qcm: fiche.qcm,
+        ressources: fiche.ressources,
         body: fiche.body,
         isCustom: fiche.isCustom,
       });
@@ -235,6 +238,7 @@ export function AdminDashboardPage({
         statut: 'brouillon',
         flashcards: fiche.flashcards.map((c, idx) => ({ ...c, id: `${newId}-fc-${idx + 1}` })),
         qcm: fiche.qcm.map((q, idx) => ({ ...q, id: `${newId}-q-${idx + 1}` })),
+        ressources: fiche.ressources?.map((r, idx) => ({ ...r, id: `${newId}-res-${idx + 1}` })),
         body: fiche.body,
         isCustom: true,
       });

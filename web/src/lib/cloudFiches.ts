@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import type { ContentIndex, Fiche, FicheOverrideDoc } from '../types';
 import { db, stripUndefined } from './firebase';
-import { buildPlainSearchText, extractHeadingsAndAuthors } from './ficheParser';
+import { buildPlainSearchText, extractHeadingsAndAuthors, sanitizeFicheResources } from './ficheParser';
 
 export function useCloudFiches(baseIndex: ContentIndex, isAdmin: boolean, adminEmail?: string | null) {
   const [overridesMap, setOverridesMap] = useState<Record<string, FicheOverrideDoc>>({});
@@ -82,6 +82,7 @@ export function useCloudFiches(baseIndex: ContentIndex, isAdmin: boolean, adminE
       statut: 'publie' | 'brouillon';
       flashcards: Fiche['flashcards'];
       qcm: Fiche['qcm'];
+      ressources?: Fiche['ressources'];
       body: string;
       isCustom?: boolean;
     }) => {
@@ -126,6 +127,10 @@ export function useCloudFiches(baseIndex: ContentIndex, isAdmin: boolean, adminE
           reponse_index: Number(q.reponse_index) || 0,
           explication: q.explication,
         })),
+        ressources: (() => {
+          const clean = sanitizeFicheResources(draft.ressources, draft.id);
+          return clean.length > 0 ? clean : undefined;
+        })(),
         body: draft.body,
         searchText,
         isCustom,

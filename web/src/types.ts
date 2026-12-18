@@ -50,6 +50,16 @@ export interface QcmQuestion {
   explication: string;
 }
 
+export type ResourceKind = 'moodle' | 'drive' | 'video' | 'article' | 'annale' | 'autre';
+
+export interface FicheResource {
+  id: string;
+  titre: string;
+  url: string;
+  type: ResourceKind;
+  description?: string;
+}
+
 export interface Fiche {
   id: string;
   slug: string;
@@ -65,6 +75,7 @@ export interface Fiche {
   headings: HeadingItem[];
   flashcards: Flashcard[];
   qcm: QcmQuestion[];
+  ressources?: FicheResource[];
   body: string;
   searchText: string;
   updatedAt?: string;

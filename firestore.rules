@@ -29,6 +29,7 @@ rules_version = '2';
 //   - headings: list<map> (required, max 200 items) - Extracted section headings
 //   - flashcards: list<map> (required, max 150 items) - Flashcards for revision
 //   - qcm: list<map> (required, max 150 items) - Multiple-choice questions
+//   - ressources: list<map> (optional, max 40 items) - External learning links (Moodle, Drive, video, etc.)
 //   - body: string (required, max 250000 chars) - Markdown/HTML content body
 //   - searchText: string (required, max 350000 chars) - Indexed plain text for search
 //   - deleted: bool (optional) - Soft-delete flag for built-in fiches
@@ -128,7 +129,7 @@ service cloud.firestore {
         hasOnlyAllowedFields([
           'id', 'slug', 'sourcePath', 'titre', 'matiere', 'chapitre',
           'date_maj', 'duree_lecture', 'mots_cles', 'statut', 'auteurs',
-          'headings', 'flashcards', 'qcm', 'body', 'searchText',
+          'headings', 'flashcards', 'qcm', 'ressources', 'body', 'searchText',
           'deleted', 'isCustom', 'updatedAt', 'updatedBy'
         ]) &&
         data.id is string &&
@@ -164,6 +165,7 @@ service cloud.firestore {
         data.flashcards.size() <= 150 &&
         data.qcm is list &&
         data.qcm.size() <= 150 &&
+        (!('ressources' in data) || (data.ressources is list && data.ressources.size() <= 40)) &&
         data.body is string &&
         data.body.size() <= 250000 &&
         data.searchText is string &&

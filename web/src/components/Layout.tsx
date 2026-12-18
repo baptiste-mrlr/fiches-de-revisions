@@ -32,6 +32,8 @@ import { UserAvatar, getFullDisplayName } from './UserAvatar';
 import { WhatsNewPopover } from './WhatsNewPopover';
 import { PomodoroWidget } from './PomodoroWidget';
 import { CelebrationToast } from './CelebrationToast';
+import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
+import { WelcomeTourModal, hasSeenWelcomeTour } from './WelcomeTourModal';
 
 interface LayoutProps {
   children: ReactNode;
@@ -79,6 +81,8 @@ export function Layout({
   const [searchOpen, setSearchOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [pomodoroOpen, setPomodoroOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(() => !hasSeenWelcomeTour());
   const menuRef = useRef<HTMLDivElement | null>(null);
   const mobileMenuRef = useRef<HTMLDivElement | null>(null);
   const { pathname } = useLocation();
@@ -103,6 +107,19 @@ export function Layout({
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSearchOpen(true);
+        return;
+      }
+      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const target = e.target as HTMLElement | null;
+        if (
+          target &&
+          (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)
+        ) {
+          return;
+        }
+        if (document.querySelector('[role="dialog"]')) return;
+        e.preventDefault();
+        setShortcutsOpen(true);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -437,7 +454,24 @@ export function Layout({
       <main className="mx-auto w-full max-w-6xl flex-1 px-3.5 py-5 sm:px-6 sm:py-8">{children}</main>
 
       <footer className="no-print border-t border-slate-200 px-4 pt-6 pb-24 sm:pb-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-        Fiches de révisions L3 MDO — IAE de Valenciennes · Synchronisation cloud &amp; export A4
+        <p>Fiches de révisions L3 MDO — IAE de Valenciennes · Synchronisation cloud &amp; export A4</p>
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-3 text-[11px] font-medium">
+          <button
+            type="button"
+            onClick={() => setShortcutsOpen(true)}
+            className="underline decoration-slate-300 underline-offset-2 hover:text-indigo-600 dark:decoration-slate-700 dark:hover:text-indigo-400"
+          >
+            Raccourcis clavier (?)
+          </button>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={() => setTourOpen(true)}
+            className="underline decoration-slate-300 underline-offset-2 hover:text-indigo-600 dark:decoration-slate-700 dark:hover:text-indigo-400"
+          >
+            Visite guidée
+          </button>
+        </div>
       </footer>
 
       {/* Mobile account bottom-sheet when opened from MobileBottomNav */}
@@ -627,6 +661,18 @@ export function Layout({
       />
 
       <CelebrationToast />
+
+      <KeyboardShortcutsModal
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
+      />
+
+      <WelcomeTourModal
+        open={tourOpen}
+        isSignedIn={Boolean(user)}
+        onClose={() => setTourOpen(false)}
+        onOpenAuth={onOpenAuth}
+      />
     </div>
   );
 }

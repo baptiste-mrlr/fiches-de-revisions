@@ -10,6 +10,7 @@ import {
   FileCode2,
   FileText,
   Layers,
+  Link2,
   Maximize2,
   Minimize2,
   Plus,
@@ -19,9 +20,9 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { Fiche, Flashcard, Matiere, QcmQuestion } from '../types';
+import type { Fiche, FicheResource, Flashcard, Matiere, QcmQuestion, ResourceKind } from '../types';
 import { slugifyHeading } from '../lib/admonitions';
-import { exportFicheToMarkdown, parseMarkdownToFicheDraft } from '../lib/ficheParser';
+import { exportFicheToMarkdown, parseMarkdownToFicheDraft, sanitizeFicheResources } from '../lib/ficheParser';
 import { RichMarkdown } from './RichMarkdown';
 
 interface FicheEditorModalProps {
@@ -45,6 +46,7 @@ interface FicheEditorModalProps {
     statut: 'publie' | 'brouillon';
     flashcards: Flashcard[];
     qcm: QcmQuestion[];
+    ressources?: FicheResource[];
     body: string;
     isCustom?: boolean;
   }) => Promise<void>;
@@ -52,7 +54,7 @@ interface FicheEditorModalProps {
   onDeleteFiche?: (ficheId: string) => Promise<void>;
 }
 
-export type EditorTab = 'infos' | 'cours' | 'flashcards' | 'qcm';
+export type EditorTab = 'infos' | 'cours' | 'flashcards' | 'qcm' | 'ressources';
 
 const DEFAULT_BODY_TEMPLATE = `## L'essentiel en 5 points
 
@@ -103,6 +105,7 @@ export function FicheEditorModal({
   const [body, setBody] = useState(initialFiche?.body || DEFAULT_BODY_TEMPLATE);
   const [flashcards, setFlashcards] = useState<Flashcard[]>(initialFiche?.flashcards || []);
   const [qcm, setQcm] = useState<QcmQuestion[]>(initialFiche?.qcm || []);
+  const [ressources, setRessources] = useState<FicheResource[]>(initialFiche?.ressources || []);
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -132,6 +135,7 @@ export function FicheEditorModal({
       setBody(parsed.body);
       if (parsed.flashcards.length > 0) setFlashcards(parsed.flashcards);
       if (parsed.qcm.length > 0) setQcm(parsed.qcm);
+      if (parsed.ressources && parsed.ressources.length > 0) setRessources(parsed.ressources);
       setTab('cours');
     } catch (err) {
       setError((err as Error).message || 'Impossible d’importer ce fichier .md.');
@@ -155,6 +159,11 @@ export function FicheEditorModal({
     setQcm(
       initialFiche?.qcm
         ? initialFiche.qcm.map((q) => ({ ...q, options: [...q.options] }))
+        : [],
+    );
+    setRessources(
+      initialFiche?.ressources
+        ? initialFiche.ressources.map((r) => ({ ...r }))
         : [],
     );
   }, [open, initialFiche, defaultMatiereSlug, initialTab, matieres]);
@@ -218,6 +227,7 @@ export function FicheEditorModal({
         statut,
         flashcards: flashcards.filter((c) => c.recto.trim() && c.verso.trim()),
         qcm: qcm.filter((q) => q.question.trim() && q.options.every((o) => o.trim())),
+        ressources: sanitizeFicheResources(ressources, computedId),
         body,
         isCustom: initialFiche?.isCustom,
       });
@@ -249,6 +259,7 @@ export function FicheEditorModal({
       headings: [],
       flashcards,
       qcm,
+      ressources: sanitizeFicheResources(ressources, computedId),
       body,
       searchText: '',
     });
@@ -398,6 +409,7 @@ export function FicheEditorModal({
               { key: 'cours', label: 'Cours Markdown', Icon: BookOpen },
               { key: 'flashcards', label: `Flashcards (${flashcards.length})`, Icon: Layers },
               { key: 'qcm', label: `QCM (${qcm.length})`, Icon: CheckSquare },
+              { key: 'ressources', label: `Ressources (${ressources.length})`, Icon: Link2 },
             ] as const
           ).map(({ key, label, Icon }) => (
             <button
@@ -828,6 +840,132 @@ export function FicheEditorModal({
                   </div>
                 </div>
               ))}
+            </div>
+          ) : null}
+
+          {tab === 'ressources' ? (
+            <div className="mx-auto max-w-4xl space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Attache des liens externes utiles (Moodle, Drive, vidéos YouTube, annales, articles). Seules les adresses <code className="font-mono">https://</code> ou <code className="font-mono">http://</code> sont acceptées.
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRessources((prev) => [
+                      ...prev,
+                      {
+                        id: `${computedId}-res-${Date.now()}`,
+                        titre: '',
+                        url: 'https://',
+                        type: 'moodle',
+                        description: '',
+                      },
+                    ])
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Ajouter un lien
+                </button>
+              </div>
+
+              {ressources.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-8 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-950/50 dark:text-slate-400">
+                  Aucun lien externe attaché à cette fiche pour le moment.
+                </div>
+              ) : (
+                ressources.map((res, rIdx) => (
+                  <div
+                    key={res.id || rIdx}
+                    className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                        Ressource #{rIdx + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setRessources((prev) => prev.filter((_, i) => i !== rIdx))}
+                        className="rounded p-1 text-rose-600 hover:bg-rose-100 dark:text-rose-400 dark:hover:bg-rose-950/60"
+                        title="Supprimer cette ressource"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-slate-500">Type</label>
+                        <select
+                          value={res.type}
+                          onChange={(e) => {
+                            const val = e.target.value as ResourceKind;
+                            setRessources((prev) =>
+                              prev.map((item, i) => (i === rIdx ? { ...item, type: val } : item)),
+                            );
+                          }}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                        >
+                          <option value="moodle">Moodle / IAE</option>
+                          <option value="drive">Google Drive / PDF</option>
+                          <option value="video">Vidéo / YouTube</option>
+                          <option value="annale">Annale / Sujet</option>
+                          <option value="article">Article / Site officiel</option>
+                          <option value="autre">Autre lien</option>
+                        </select>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="mb-1 block text-[11px] font-semibold text-slate-500">Titre du lien *</label>
+                        <input
+                          type="text"
+                          value={res.titre}
+                          placeholder="Ex. Diaporama officiel du cours sur Moodle"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setRessources((prev) =>
+                              prev.map((item, i) => (i === rIdx ? { ...item, titre: val } : item)),
+                            );
+                          }}
+                          className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <label className="mb-1 block text-[11px] font-semibold text-slate-500">URL (https://...) *</label>
+                        <input
+                          type="url"
+                          value={res.url}
+                          placeholder="https://..."
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setRessources((prev) =>
+                              prev.map((item, i) => (i === rIdx ? { ...item, url: val } : item)),
+                            );
+                          }}
+                          className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <label className="mb-1 block text-[11px] font-semibold text-slate-500">
+                          Description courte (optionnel)
+                        </label>
+                        <input
+                          type="text"
+                          value={res.description || ''}
+                          placeholder="Ex. À revoir en priorité pour le cas pratique"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setRessources((prev) =>
+                              prev.map((item, i) => (i === rIdx ? { ...item, description: val } : item)),
+                            );
+                          }}
+                          className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           ) : null}
         </div>

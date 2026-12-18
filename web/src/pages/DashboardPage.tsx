@@ -14,6 +14,8 @@ import {
   Flame,
   History,
   Layers,
+  LayoutGrid,
+  List,
   LogIn,
   Plus,
   Shield,
@@ -97,6 +99,22 @@ export function DashboardPage({
   const [importFeedback, setImportFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const [statusFilter, setStatusFilter] = useState<FilterKey>('all');
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
+    try {
+      return localStorage.getItem('revisel3_view_mode_v1') === 'list' ? 'list' : 'grid';
+    } catch {
+      return 'grid';
+    }
+  });
+
+  const changeViewMode = (mode: 'grid' | 'list') => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem('revisel3_view_mode_v1', mode);
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const favoriteFicheSet = useMemo(
     () => new Set(progress.favorites?.fiches ?? []),
@@ -561,33 +579,64 @@ export function DashboardPage({
         ) : null}
       </section>
 
-      {/* Filtres rapides par statut + Favoris */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {(
-          [
-            { key: 'all', label: `Toutes les matières (${index.matieres.length})` },
-            { key: 'favorites', label: `⭐ Favoris (${favoritesCount})` },
-            { key: 'a_voir', label: `À voir (${toSeeFiches})` },
-            { key: 'en_cours', label: `En cours (${inProgressFiches})` },
-            { key: 'maitrisee', label: `Maîtrisées (${masteredFiches})` },
-          ] as const
-        ).map((item) => {
-          const active = statusFilter === item.key;
-          return (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => setStatusFilter(item.key)}
-              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
-                active
-                  ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs dark:border-indigo-500 dark:bg-indigo-500'
-                  : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
-              }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
+      {/* Filtres rapides par statut + Favoris + Sélecteur Cartes/Liste */}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {(
+            [
+              { key: 'all', label: `Toutes les matières (${index.matieres.length})` },
+              { key: 'favorites', label: `⭐ Favoris (${favoritesCount})` },
+              { key: 'a_voir', label: `À voir (${toSeeFiches})` },
+              { key: 'en_cours', label: `En cours (${inProgressFiches})` },
+              { key: 'maitrisee', label: `Maîtrisées (${masteredFiches})` },
+            ] as const
+          ).map((item) => {
+            const active = statusFilter === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setStatusFilter(item.key)}
+                className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                  active
+                    ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs dark:border-indigo-500 dark:bg-indigo-500'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="inline-flex shrink-0 self-end rounded-xl border border-slate-200 bg-white p-0.5 sm:self-auto dark:border-slate-800 dark:bg-slate-900">
+          <button
+            type="button"
+            onClick={() => changeViewMode('grid')}
+            aria-pressed={viewMode === 'grid'}
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+              viewMode === 'grid'
+                ? 'bg-indigo-600 text-white shadow-2xs'
+                : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+            Cartes
+          </button>
+          <button
+            type="button"
+            onClick={() => changeViewMode('list')}
+            aria-pressed={viewMode === 'list'}
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+              viewMode === 'list'
+                ? 'bg-indigo-600 text-white shadow-2xs'
+                : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <List className="h-3.5 w-3.5" aria-hidden="true" />
+            Liste
+          </button>
+        </div>
       </div>
 
       {statusFilter !== 'all' ? (
@@ -608,13 +657,53 @@ export function DashboardPage({
               </button>
             </div>
           ) : (
-            <div className="grid gap-3.5 sm:grid-cols-2">
+            <div className={viewMode === 'list' ? 'space-y-2' : 'grid gap-3.5 sm:grid-cols-2'}>
               {filteredFiches.map((fiche) => {
                 const mat = matiereBySlug.get(fiche.matiere);
                 const colors = getMatiereColors(mat?.couleur ?? 'indigo');
                 const badge = STATUT_BADGE[getFicheStatus(fiche.id)];
                 const isFav = favoriteFicheSet.has(fiche.id);
                 const freshness = getFicheFreshnessBadge(fiche);
+
+                if (viewMode === 'list') {
+                  return (
+                    <Link
+                      key={fiche.id}
+                      to={`/matiere/${fiche.matiere}/${fiche.slug}`}
+                      className={`group flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 transition hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900 ${colors.border}`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${colors.badge}`}>
+                            {mat?.nomCourt ?? fiche.matiere}
+                          </span>
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${badge.cls}`}>
+                            {badge.label}
+                          </span>
+                          {isFav ? (
+                            <Star className="h-3 w-3 fill-amber-500 text-amber-500" aria-label="Favori" />
+                          ) : null}
+                          {freshness === 'nouveau' ? (
+                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                              Nouveau
+                            </span>
+                          ) : freshness === 'maj' ? (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-950 dark:text-amber-300">
+                              MÀJ
+                            </span>
+                          ) : null}
+                        </div>
+                        <h3 className="mt-0.5 truncate text-sm font-bold text-slate-900 dark:text-slate-50">
+                          {fiche.titre}
+                        </h3>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                        <span className="hidden sm:inline">{fiche.duree_lecture} min</span>
+                        <ArrowRight className={`h-4 w-4 ${colors.accentText}`} aria-hidden="true" />
+                      </div>
+                    </Link>
+                  );
+                }
 
                 return (
                   <Link
@@ -689,7 +778,7 @@ export function DashboardPage({
                     <p className="text-xs text-slate-500 dark:text-slate-400">{ue.description}</p>
                   </div>
 
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className={viewMode === 'list' ? 'space-y-2' : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'}>
                     {matieresUe.map((matiere) => {
                       const matFiches = index.fiches.filter((f) => f.matiere === matiere.slug);
                       const matMastered = matFiches.filter((f) => getFicheStatus(f.id) === 'maitrisee').length;
@@ -697,6 +786,50 @@ export function DashboardPage({
                       const Icon = getMatiereIcon(matiere.icone);
                       const colors = getMatiereColors(matiere.couleur);
                       const daysLeft = computeDaysUntil(examDatesByMatiere[matiere.slug]);
+
+                      if (viewMode === 'list') {
+                        return (
+                          <Link
+                            key={matiere.slug}
+                            to={`/matiere/${matiere.slug}`}
+                            className={`group flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-3 shadow-2xs transition hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900 ${colors.border}`}
+                          >
+                            <div className="flex min-w-0 flex-1 items-center gap-3">
+                              <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${colors.iconBg}`}>
+                                <Icon className="h-4 w-4" aria-hidden="true" />
+                              </div>
+                              <div className="min-w-0">
+                                <h3 className="truncate text-sm font-bold text-slate-900 dark:text-slate-50">
+                                  {matiere.nom}
+                                </h3>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  {matFiches.length} fiche{matFiches.length > 1 ? 's' : ''}
+                                  {matFiches.length > 0 ? ` · ${matMastered}/${matFiches.length} maîtrisée(s)` : ''}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-2.5">
+                              {daysLeft !== null && daysLeft >= 0 ? (
+                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                                  J-{daysLeft}
+                                </span>
+                              ) : null}
+                              {matFiches.length > 0 ? (
+                                <div className="hidden w-20 sm:block">
+                                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                                    <div
+                                      className={`h-full rounded-full ${colors.accentBar}`}
+                                      style={{ width: `${pct}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              ) : null}
+                              <ArrowRight className={`h-4 w-4 ${colors.accentText}`} aria-hidden="true" />
+                            </div>
+                          </Link>
+                        );
+                      }
 
                       return (
                         <Link

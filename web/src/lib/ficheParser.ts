@@ -1,6 +1,48 @@
 import YAML from 'yaml';
-import type { Fiche, Flashcard, HeadingItem, QcmQuestion } from '../types';
+import type { Fiche, FicheResource, Flashcard, HeadingItem, QcmQuestion, ResourceKind } from '../types';
 import { slugifyHeading } from './admonitions';
+
+const VALID_RESOURCE_KINDS = new Set<ResourceKind>([
+  'moodle',
+  'drive',
+  'video',
+  'article',
+  'annale',
+  'autre',
+]);
+
+export function sanitizeFicheResources(raw: unknown, ficheId: string): FicheResource[] {
+  if (!Array.isArray(raw)) return [];
+  const out: FicheResource[] = [];
+  for (let i = 0; i < raw.length && out.length < 40; i += 1) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const titre = typeof obj.titre === 'string' ? obj.titre.trim().slice(0, 140) : '';
+    const url = typeof obj.url === 'string' ? obj.url.trim() : '';
+    if (!titre || !/^https?:\/\//i.test(url)) continue;
+    const rawType = typeof obj.type === 'string' ? obj.type.trim().toLowerCase() : 'autre';
+    const type: ResourceKind = VALID_RESOURCE_KINDS.has(rawType as ResourceKind)
+      ? (rawType as ResourceKind)
+      : 'autre';
+    const description =
+      typeof obj.description === 'string' && obj.description.trim()
+        ? obj.description.trim().slice(0, 260)
+        : undefined;
+    const id =
+      typeof obj.id === 'string' && obj.id.trim()
+        ? obj.id.trim().slice(0, 120)
+        : `${ficheId}-res-${i + 1}`;
+    out.push({
+      id,
+      titre,
+      url,
+      type,
+      ...(description ? { description } : {}),
+    });
+  }
+  return out;
+}
 
 export function extractHeadingsAndAuthors(body: string): {
   headings: HeadingItem[];
@@ -112,6 +154,16 @@ export function exportFicheToMarkdown(fiche: Fiche): string {
       reponse_index,
       explication,
     })),
+    ...(fiche.ressources && fiche.ressources.length > 0
+      ? {
+          ressources: sanitizeFicheResources(fiche.ressources, fiche.id).map((r) => ({
+            titre: r.titre,
+            url: r.url,
+            type: r.type,
+            ...(r.description ? { description: r.description } : {}),
+          })),
+        }
+      : {}),
   };
 
   const yamlText = YAML.stringify(frontmatter, { lineWidth: 0 }).trim();
@@ -199,6 +251,8 @@ export function parseMarkdownToFicheDraft(
     qcm,
   });
 
+  const ressources = sanitizeFicheResources(meta.ressources, id);
+
   return {
     id,
     slug,
@@ -217,6 +271,7 @@ export function parseMarkdownToFicheDraft(
     headings,
     flashcards,
     qcm,
+    ...(ressources.length > 0 ? { ressources } : {}),
     body,
     searchText,
     isCustom: true,
