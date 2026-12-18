@@ -460,7 +460,7 @@ export function Layout({
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-3.5 py-5 sm:px-6 sm:py-8">
-        <div key={location.pathname} className="page-transition-enter">
+        <div key={pathname} className="page-transition-enter">
           {children}
         </div>
       </main>

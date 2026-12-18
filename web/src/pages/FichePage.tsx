@@ -632,16 +632,16 @@ export function FichePage({
       {!zenMode ? (
         <>
           <div className="no-print flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Link
                 to={`/matiere/${matiere.slug}`}
-                className={`inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-slate-600 transition hover:opacity-80 dark:text-slate-400`}
+                className="inline-flex min-h-9 min-w-0 items-center gap-1.5 text-sm font-medium text-slate-600 transition hover:opacity-80 dark:text-slate-400"
               >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                {matiere.nomCourt}
+                <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">{matiere.nomCourt}</span>
               </Link>
 
-              <div className="flex items-center gap-1.5 sm:hidden">
+              <div className="flex flex-wrap items-center gap-1.5 sm:hidden">
                 {onToggleFavorite ? (
                   <button
                     type="button"
@@ -1544,8 +1544,8 @@ export function FichePage({
         </button>
       ) : null}
 
-      {/* Bouton flottant mobile « Sommaire » au-dessus de MobileBottomNav */}
-      {activeTab === 'cours' && fiche.headings.length > 0 && !zenMode ? (
+      {/* Bouton flottant mobile « Sommaire » au-dessus de MobileBottomNav (affiché dès que l'utilisateur défile) */}
+      {activeTab === 'cours' && fiche.headings.length > 0 && !zenMode && showBackToTop ? (
         <button
           type="button"
           onClick={() => setMobileTocSheetOpen(true)}

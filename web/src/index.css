@@ -154,8 +154,8 @@ dialog[open] {
   flex-direction: column;
 }
 
-/* Tabs underline via ::after without layout shift */
-:where([role="tablist"]:not(.grid)) {
+/* Tabs underline via ::after only for the fiche underline tab bar */
+.sticky-fiche-tabs [role="tablist"] {
   display: flex;
   overflow-x: auto;
   scrollbar-width: none;
@@ -165,12 +165,12 @@ dialog[open] {
   display: none;
 }
 
-:where([role="tablist"]:not(.grid)) [role="tab"] {
+.sticky-fiche-tabs [role="tablist"] [role="tab"] {
   position: relative;
   flex: none;
 }
 
-:where([role="tablist"]:not(.grid)) [role="tab"][aria-selected="true"]::after {
+.sticky-fiche-tabs [role="tablist"] [role="tab"][aria-selected="true"]::after {
   content: "";
   position: absolute;
   inset: auto 0 0;
@@ -303,17 +303,17 @@ html[data-spacing="relaxed"] .fiche-prose li {
 
 /* High contrast accessibility mode (non-print) */
 @media screen {
-  html[data-contrast="high"] body {
+  html[data-contrast="high"]:not([data-theme="dark"]) body {
     color: #020617 !important;
   }
 
-  html[data-contrast="high"] .text-slate-500,
-  html[data-contrast="high"] .text-slate-600 {
+  html[data-contrast="high"]:not([data-theme="dark"]) .text-slate-500,
+  html[data-contrast="high"]:not([data-theme="dark"]) .text-slate-600 {
     color: #1e293b !important;
   }
 
-  html[data-contrast="high"] .border-slate-200,
-  html[data-contrast="high"] .border-slate-100 {
+  html[data-contrast="high"]:not([data-theme="dark"]) .border-slate-200,
+  html[data-contrast="high"]:not([data-theme="dark"]) .border-slate-100 {
     border-color: #64748b !important;
   }
 
@@ -322,6 +322,8 @@ html[data-spacing="relaxed"] .fiche-prose li {
     color: #f8fafc !important;
   }
 
+  html[data-contrast="high"][data-theme="dark"] .text-slate-600,
+  html[data-contrast="high"][data-theme="dark"] .text-slate-500,
   html[data-contrast="high"][data-theme="dark"] .text-slate-400,
   html[data-contrast="high"][data-theme="dark"] .text-slate-300 {
     color: #f1f5f9 !important;
@@ -348,20 +350,18 @@ html[data-spacing="relaxed"] .fiche-prose li {
   }
 }
 
-/* Smooth page route transition */
+/* Smooth page route transition (opacity only so fixed/sticky descendants keep viewport anchor) */
 @keyframes pageTransitionEnter {
   from {
     opacity: 0;
-    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
 .page-transition-enter {
-  animation: pageTransitionEnter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: pageTransitionEnter 180ms ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {

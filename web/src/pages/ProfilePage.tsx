@@ -797,7 +797,11 @@ export function ProfilePage({
                 )}
               </div>
 
-              <p className="break-all text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+              <p
+                className={`text-xs sm:text-sm text-slate-600 dark:text-slate-400 ${
+                  user?.email ? 'break-all' : 'break-words'
+                }`}
+              >
                 {user?.email ?? 'Non connecté — tes données sont enregistrées uniquement sur ce navigateur.'}
               </p>
 
@@ -1264,7 +1268,14 @@ export function ProfilePage({
                 value={carnetMatiere}
                 onChange={(e) => setCarnetMatiere(e.target.value)}
                 aria-label="Filtrer par matière"
-                className="min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm sm:text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="h-11 appearance-none rounded-xl border border-slate-200 bg-slate-50 py-2.5 pr-8 pl-3 text-sm sm:text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                style={{
+                  backgroundImage:
+                    "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")",
+                  backgroundRepeat: 'no-repeat',
+                  backgroundPosition: 'right 0.65rem center',
+                  backgroundSize: '1rem',
+                }}
               >
                 <option value="all">Toutes les matières</option>
                 {index.matieres.map((m) => (

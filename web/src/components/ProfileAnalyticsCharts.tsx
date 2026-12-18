@@ -143,7 +143,22 @@ export function ProfileAnalyticsCharts({ index, progress }: ProfileAnalyticsChar
       weeks.push(col);
     }
 
-    return { weeks, monthLabels, activeDaysInWindow };
+    // Prevent horizontal label collision when two month transitions are fewer than 3 columns apart
+    const spacedMonthLabels: Array<{ weekIndex: number; label: string }> = [];
+    for (let i = 0; i < monthLabels.length; i += 1) {
+      const curr = monthLabels[i];
+      const next = monthLabels[i + 1];
+      if (i === 0 && next && next.weekIndex - curr.weekIndex < 3) {
+        continue;
+      }
+      const prev = spacedMonthLabels[spacedMonthLabels.length - 1];
+      if (prev && curr.weekIndex - prev.weekIndex < 3) {
+        continue;
+      }
+      spacedMonthLabels.push(curr);
+    }
+
+    return { weeks, monthLabels: spacedMonthLabels, activeDaysInWindow };
   }, [progress.studyDates, progress.qcmHistory, progress.qcmScores]);
 
   // Build QCM score history series (with fallback to best scores for existing users)
@@ -293,31 +308,25 @@ export function ProfileAnalyticsCharts({ index, progress }: ProfileAnalyticsChar
         </div>
 
         <div className="mt-4 overflow-x-auto pb-1">
-          <div className="inline-flex min-w-max flex-col gap-1">
-            {/* Month labels */}
-            <div className="ml-8 grid grid-cols-16 gap-1 text-[10px] font-semibold text-slate-400">
-              {heatmapData.weeks.map((_, wIdx) => {
+          <div className="inline-flex min-w-max gap-1.5">
+            {/* Day labels column with spacer matching month label height */}
+            <div className="flex flex-col gap-1 text-[10px] font-medium text-slate-400">
+              <span className="h-4" aria-hidden="true" />
+              {WEEKDAY_LABELS.map((lbl, idx) => (
+                <span key={idx} className="h-4 leading-4">
+                  {lbl}
+                </span>
+              ))}
+            </div>
+            {/* Week columns with aligned month label directly on top */}
+            <div className="flex gap-1">
+              {heatmapData.weeks.map((week, wIdx) => {
                 const labelObj = heatmapData.monthLabels.find((m) => m.weekIndex === wIdx);
                 return (
-                  <span key={wIdx} className="w-4 whitespace-nowrap">
-                    {labelObj?.label ?? ''}
-                  </span>
-                );
-              })}
-            </div>
-
-            {/* Grid rows */}
-            <div className="flex gap-1.5">
-              <div className="flex flex-col justify-between py-0.5 text-[10px] font-medium text-slate-400">
-                {WEEKDAY_LABELS.map((lbl, idx) => (
-                  <span key={idx} className="h-4 leading-4">
-                    {lbl}
-                  </span>
-                ))}
-              </div>
-              <div className="flex gap-1">
-                {heatmapData.weeks.map((week, wIdx) => (
                   <div key={wIdx} className="flex flex-col gap-1">
+                    <span className="h-4 w-4 overflow-visible text-[10px] leading-4 font-semibold whitespace-nowrap text-slate-400">
+                      {labelObj?.label ?? ''}
+                    </span>
                     {week.map((cell) => (
                       <button
                         key={cell.iso}
@@ -335,8 +344,8 @@ export function ProfileAnalyticsCharts({ index, progress }: ProfileAnalyticsChar
                       />
                     ))}
                   </div>
-                ))}
-              </div>
+                );
+              })}
             </div>
           </div>
         </div>

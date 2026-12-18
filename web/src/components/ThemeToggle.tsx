@@ -283,14 +283,14 @@ export function ThemeToggle({ preferences, onUpdatePreferences }: ThemeTogglePro
                 >
                   <span>Contraste élevé</span>
                   <span
-                    className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition ${
+                    className={`inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition ${
                       highContrast ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-600'
                     }`}
                     aria-hidden="true"
                   >
                     <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition mt-0.5 ${
-                        highContrast ? 'translate-x-4.5' : 'translate-x-0.5'
+                      className={`h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                        highContrast ? 'translate-x-4' : 'translate-x-0'
                       }`}
                     />
                   </span>
@@ -308,14 +308,14 @@ export function ThemeToggle({ preferences, onUpdatePreferences }: ThemeTogglePro
                 >
                   <span>Espacement renforcé</span>
                   <span
-                    className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition ${
+                    className={`inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition ${
                       relaxedSpacing ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-600'
                     }`}
                     aria-hidden="true"
                   >
                     <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition mt-0.5 ${
-                        relaxedSpacing ? 'translate-x-4.5' : 'translate-x-0.5'
+                      className={`h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                        relaxedSpacing ? 'translate-x-4' : 'translate-x-0'
                       }`}
                     />
                   </span>
