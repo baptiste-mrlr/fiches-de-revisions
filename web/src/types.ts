@@ -134,6 +134,15 @@ export type AvatarColor =
   | 'teal'
   | 'orange';
 
+export type BannerStyle =
+  | 'indigo'
+  | 'violet'
+  | 'emerald'
+  | 'amber'
+  | 'rose'
+  | 'sky'
+  | 'slate';
+
 export type ParcoursL3 = 'formation_initiale' | 'alternance' | 'formation_continue';
 
 export interface UserProfileInfo {
@@ -141,6 +150,7 @@ export interface UserProfileInfo {
   lastName?: string;
   avatarColor?: AvatarColor;
   avatarEmoji?: string;
+  bannerStyle?: BannerStyle;
   photoDataUrl?: string;
   parcours?: ParcoursL3;
   tdGroup?: string;

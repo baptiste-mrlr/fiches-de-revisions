@@ -135,11 +135,36 @@ export function useAllPersonalNotes(fiches: Fiche[], user: User | null) {
     return { totalWrittenNotes: written, totalHighlights: highlights };
   }, [notesByFicheId]);
 
+  const removeHighlightFromFiche = useCallback(
+    async (ficheId: string, highlightId: string) => {
+      const existing = notesByFicheId[ficheId];
+      if (!existing) return;
+      const nextHighlights = existing.highlights.filter((h) => h.id !== highlightId);
+      const updatedNote: PersonalFicheNote = {
+        ...existing,
+        highlights: nextHighlights,
+        updatedAt: new Date().toISOString(),
+      };
+      await saveNoteToLocalAndCloud(updatedNote, user);
+      setNotesByFicheId((prev) => {
+        const next = { ...prev };
+        if (updatedNote.content.trim().length > 0 || updatedNote.highlights.length > 0) {
+          next[ficheId] = updatedNote;
+        } else {
+          delete next[ficheId];
+        }
+        return next;
+      });
+    },
+    [notesByFicheId, user],
+  );
+
   return {
     notesByFicheId,
     loading,
     totalWrittenNotes,
     totalHighlights,
     restoreNotesBatch,
+    removeHighlightFromFiche,
   };
 }

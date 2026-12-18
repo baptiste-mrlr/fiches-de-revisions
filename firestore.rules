@@ -47,7 +47,7 @@ rules_version = '2';
 //   - qcmScores: map (required, max 500 entries) - Best QCM scores per fiche
 //   - flashcardStatus: map (required, max 5000 entries) - Per-flashcard mastery status
 //   - qcmHistory: list<map> (optional, max 150 items) - History of completed QCM attempts
-//   - profile: map (optional, max 15 entries) - Private student profile settings (firstName, lastName, avatarColor, avatarEmoji, photoDataUrl, parcours, tdGroup, entreprise, targetGrade, examDate, bio)
+//   - profile: map (optional, max 15 entries) - Private student profile settings (firstName, lastName, avatarColor, avatarEmoji, photoDataUrl, bannerStyle, parcours, tdGroup, entreprise, targetGrade, examDate, bio)
 //   - studyDates: list<string> (optional, max 400 items) - Study activity dates for streak tracking
 //   - favorites: map (optional, max 5 entries) - Bookmarked item IDs (fiches: max 300, flashcards: max 1500, qcm: max 1500)
 //   - preferences: map (optional, max 10 entries) - Synced UI preferences (theme, fontFamily, textScale, accentColor, dailyGoal, highContrast, relaxedSpacing)
@@ -201,13 +201,15 @@ service cloud.firestore {
         p.size() <= 15 &&
         p.keys().hasOnly([
           'firstName', 'lastName', 'avatarColor', 'avatarEmoji', 'photoDataUrl',
-          'parcours', 'tdGroup', 'entreprise', 'targetGrade', 'examDate', 'bio'
+          'bannerStyle', 'parcours', 'tdGroup', 'entreprise', 'targetGrade',
+          'examDate', 'bio'
         ]) &&
         (!('firstName' in p) || (p.firstName is string && p.firstName.size() <= 80)) &&
         (!('lastName' in p) || (p.lastName is string && p.lastName.size() <= 80)) &&
         (!('avatarColor' in p) || (p.avatarColor is string && p.avatarColor in ['indigo', 'violet', 'emerald', 'amber', 'rose', 'sky', 'teal', 'orange'])) &&
         (!('avatarEmoji' in p) || (p.avatarEmoji is string && p.avatarEmoji.size() <= 16)) &&
         (!('photoDataUrl' in p) || (p.photoDataUrl is string && p.photoDataUrl.size() <= 150000)) &&
+        (!('bannerStyle' in p) || (p.bannerStyle is string && p.bannerStyle in ['indigo', 'violet', 'emerald', 'amber', 'rose', 'sky', 'slate'])) &&
         (!('parcours' in p) || (p.parcours is string && p.parcours in ['formation_initiale', 'alternance', 'formation_continue', ''])) &&
         (!('tdGroup' in p) || (p.tdGroup is string && p.tdGroup.size() <= 40)) &&
         (!('entreprise' in p) || (p.entreprise is string && p.entreprise.size() <= 120)) &&

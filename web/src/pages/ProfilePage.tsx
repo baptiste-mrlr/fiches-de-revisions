@@ -26,12 +26,14 @@ import {
   LogOut,
   NotebookPen,
   Plus,
+  Printer,
   RefreshCw,
   RotateCcw,
   Save,
   Search,
   Shield,
   Sparkles,
+  Star,
   Target,
   Trash2,
   Upload,
@@ -40,12 +42,15 @@ import {
 } from 'lucide-react';
 import type {
   AvatarColor,
+  BannerStyle,
   ContentIndex,
   Fiche,
   FicheStatutRevision,
   HighlightColor,
   ParcoursL3,
   PersonalFicheNote,
+  UserFavorites,
+  UserPreferences,
   UserProfileInfo,
   UserProgress,
 } from '../types';
@@ -55,6 +60,8 @@ import { useAllPersonalNotes } from '../lib/allPersonalNotes';
 import { getMatiereColors, getMatiereIcon } from '../lib/palette';
 import { ProgressRing } from '../components/ProgressRing';
 import { ProfileAnalyticsCharts } from '../components/ProfileAnalyticsCharts';
+import { ProfileFavoritesTab } from '../components/ProfileFavoritesTab';
+import { ProfileBadgesAndPriorities } from '../components/ProfileBadgesAndPriorities';
 import { AVATAR_THEMES, UserAvatar, getFullDisplayName } from '../components/UserAvatar';
 
 interface ProfilePageProps {
@@ -63,6 +70,9 @@ interface ProfilePageProps {
   syncState: SyncState;
   getFicheStatus: (ficheId: string) => FicheStatutRevision;
   onUpdateProfile: (profile: UserProfileInfo) => void;
+  onToggleFavorite?: (kind: keyof UserFavorites, itemId: string) => void;
+  onUpdatePreferences?: (patch: Partial<UserPreferences>) => void;
+  onSetMatiereExamDate?: (matiereSlug: string, isoDate: string | null) => void;
   onExportProgress: () => void;
   onImportProgress: (file: File) => Promise<{ ok: boolean; message: string }>;
   onResetProgress: () => void;
@@ -71,7 +81,65 @@ interface ProfilePageProps {
   onOpenAdminEmails: () => void;
 }
 
-type ProfileTab = 'stats' | 'carnet' | 'identite' | 'securite';
+type ProfileTab = 'stats' | 'favoris' | 'carnet' | 'identite' | 'securite';
+
+const BANNER_OPTIONS: Array<{
+  id: BannerStyle;
+  label: string;
+  heroCls: string;
+  swatchCls: string;
+}> = [
+  {
+    id: 'indigo',
+    label: 'Indigo',
+    heroCls: 'from-indigo-50/90 via-white to-violet-50/70 dark:from-indigo-950/40 dark:via-slate-900 dark:to-violet-950/25',
+    swatchCls: 'bg-gradient-to-br from-indigo-500 to-violet-500',
+  },
+  {
+    id: 'violet',
+    label: 'Violet',
+    heroCls: 'from-violet-50/90 via-white to-fuchsia-50/70 dark:from-violet-950/40 dark:via-slate-900 dark:to-fuchsia-950/25',
+    swatchCls: 'bg-gradient-to-br from-violet-500 to-fuchsia-500',
+  },
+  {
+    id: 'emerald',
+    label: 'Émeraude',
+    heroCls: 'from-emerald-50/90 via-white to-teal-50/70 dark:from-emerald-950/40 dark:via-slate-900 dark:to-teal-950/25',
+    swatchCls: 'bg-gradient-to-br from-emerald-500 to-teal-500',
+  },
+  {
+    id: 'sky',
+    label: 'Azur',
+    heroCls: 'from-sky-50/90 via-white to-cyan-50/70 dark:from-sky-950/40 dark:via-slate-900 dark:to-cyan-950/25',
+    swatchCls: 'bg-gradient-to-br from-sky-500 to-cyan-500',
+  },
+  {
+    id: 'amber',
+    label: 'Ambre',
+    heroCls: 'from-amber-50/90 via-white to-orange-50/70 dark:from-amber-950/40 dark:via-slate-900 dark:to-orange-950/25',
+    swatchCls: 'bg-gradient-to-br from-amber-500 to-orange-500',
+  },
+  {
+    id: 'rose',
+    label: 'Framboise',
+    heroCls: 'from-rose-50/90 via-white to-pink-50/70 dark:from-rose-950/40 dark:via-slate-900 dark:to-pink-950/25',
+    swatchCls: 'bg-gradient-to-br from-rose-500 to-pink-500',
+  },
+  {
+    id: 'slate',
+    label: 'Ardoise',
+    heroCls: 'from-slate-100/90 via-white to-slate-50/80 dark:from-slate-800/60 dark:via-slate-900 dark:to-slate-900',
+    swatchCls: 'bg-gradient-to-br from-slate-500 to-slate-700',
+  },
+];
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 const PARCOURS_LABELS: Record<ParcoursL3, string> = {
   formation_initiale: 'Formation initiale',
@@ -162,6 +230,9 @@ export function ProfilePage({
   syncState,
   getFicheStatus,
   onUpdateProfile,
+  onToggleFavorite,
+  onUpdatePreferences,
+  onSetMatiereExamDate,
   onExportProgress,
   onImportProgress,
   onResetProgress,
@@ -185,6 +256,7 @@ export function ProfilePage({
 
   const initialTabParam = searchParams.get('tab');
   const resolvedInitialTab: ProfileTab =
+    initialTabParam === 'favoris' ||
     initialTabParam === 'carnet' ||
     initialTabParam === 'identite' ||
     initialTabParam === 'securite'
@@ -195,7 +267,13 @@ export function ProfilePage({
 
   useEffect(() => {
     const t = searchParams.get('tab');
-    if (t === 'stats' || t === 'carnet' || t === 'identite' || t === 'securite') {
+    if (
+      t === 'stats' ||
+      t === 'favoris' ||
+      t === 'carnet' ||
+      t === 'identite' ||
+      t === 'securite'
+    ) {
       setActiveTab(t);
     }
   }, [searchParams]);
@@ -212,7 +290,13 @@ export function ProfilePage({
     totalWrittenNotes,
     totalHighlights,
     restoreNotesBatch,
+    removeHighlightFromFiche,
   } = useAllPersonalNotes(index.fiches, user);
+
+  const totalFavorites =
+    (progress.favorites?.fiches?.length ?? 0) +
+    (progress.favorites?.flashcards?.length ?? 0) +
+    (progress.favorites?.qcm?.length ?? 0);
 
   // --- Global Statistics ---
   const stats = useMemo(() => {
@@ -278,6 +362,9 @@ export function ProfilePage({
     progress.profile?.avatarColor ?? 'indigo',
   );
   const [avatarEmoji, setAvatarEmoji] = useState(progress.profile?.avatarEmoji ?? '');
+  const [bannerStyle, setBannerStyle] = useState<BannerStyle>(
+    progress.profile?.bannerStyle ?? 'indigo',
+  );
   const [photoDataUrl, setPhotoDataUrl] = useState(progress.profile?.photoDataUrl ?? '');
   const [parcours, setParcours] = useState<ParcoursL3 | ''>(progress.profile?.parcours ?? '');
   const [tdGroup, setTdGroup] = useState(progress.profile?.tdGroup ?? '');
@@ -299,6 +386,7 @@ export function ProfilePage({
     setLastName(progress.profile?.lastName ?? '');
     setAvatarColor(progress.profile?.avatarColor ?? 'indigo');
     setAvatarEmoji(progress.profile?.avatarEmoji ?? '');
+    setBannerStyle(progress.profile?.bannerStyle ?? 'indigo');
     setPhotoDataUrl(progress.profile?.photoDataUrl ?? '');
     setParcours(progress.profile?.parcours ?? '');
     setTdGroup(progress.profile?.tdGroup ?? '');
@@ -315,6 +403,7 @@ export function ProfilePage({
     lastName: lastName.trim() || undefined,
     avatarColor,
     avatarEmoji: avatarEmoji || undefined,
+    bannerStyle,
     photoDataUrl: photoDataUrl || undefined,
     parcours: parcours || undefined,
     tdGroup: tdGroup.trim() || undefined,
@@ -370,6 +459,7 @@ export function ProfilePage({
       lastName: lastName.trim() || undefined,
       avatarColor,
       avatarEmoji: avatarEmoji || undefined,
+      bannerStyle,
       photoDataUrl: photoDataUrl || undefined,
       parcours: parcours || undefined,
       tdGroup: tdGroup.trim() || undefined,
@@ -655,8 +745,27 @@ export function ProfilePage({
       </div>
 
       {/* Hero Header Card */}
-      <section className="relative overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-br from-indigo-50/90 via-white to-violet-50/70 p-5 sm:p-7 shadow-xs dark:border-slate-800 dark:from-indigo-950/40 dark:via-slate-900 dark:to-violet-950/25">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+      {(() => {
+        const activeBanner =
+          BANNER_OPTIONS.find(
+            (b) =>
+              b.id ===
+              (activeTab === 'identite' ? bannerStyle : (progress.profile?.bannerStyle ?? 'indigo')),
+          ) ?? BANNER_OPTIONS[0];
+        const profileChecks = [
+          Boolean(progress.profile?.firstName || progress.profile?.lastName),
+          Boolean(progress.profile?.parcours),
+          progress.profile?.targetGrade !== undefined,
+          Boolean(progress.profile?.examDate),
+          Boolean(progress.profile?.bio || progress.profile?.photoDataUrl),
+        ];
+        const completedCriteria = profileChecks.filter(Boolean).length;
+        const completenessPct = Math.round((completedCriteria / profileChecks.length) * 100);
+        return (
+          <section
+            className={`relative overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-br p-5 sm:p-7 shadow-xs dark:border-slate-800 ${activeBanner.heroCls}`}
+          >
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-start gap-4">
             <UserAvatar
               profile={progress.profile}
@@ -768,20 +877,39 @@ export function ProfilePage({
             )}
           </div>
         </div>
-      </section>
+            {completenessPct < 100 && activeTab !== 'identite' ? (
+              <button
+                type="button"
+                onClick={() => switchTab('identite')}
+                className="mt-4 flex w-full flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/75 px-3.5 py-2 text-left text-xs transition hover:border-indigo-300 dark:border-slate-700/70 dark:bg-slate-900/60"
+              >
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  Profil complété à {completenessPct}% ({completedCriteria}/{profileChecks.length}) — clique pour le personnaliser
+                </span>
+                <div className="h-1.5 w-28 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                  <div
+                    className="h-full rounded-full bg-indigo-600 transition-all"
+                    style={{ width: `${completenessPct}%` }}
+                  />
+                </div>
+              </button>
+            ) : null}
+          </section>
+        );
+      })()}
 
-      {/* Navigation Tabs (2x2 mobile grid, inline bar desktop) */}
+      {/* Navigation Tabs (scrollable on mobile, inline bar on desktop) */}
       <div
         role="tablist"
         aria-label="Sections du profil utilisateur"
-        className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-slate-100/80 p-1.5 sm:inline-flex sm:grid-cols-none dark:border-slate-800 dark:bg-slate-900/80"
+        className="flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200 bg-slate-100/80 p-1.5 sm:inline-flex dark:border-slate-800 dark:bg-slate-900/80"
       >
         <button
           type="button"
           role="tab"
           aria-selected={activeTab === 'stats'}
           onClick={() => switchTab('stats')}
-          className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold transition ${
+          className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
             activeTab === 'stats'
               ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-800 dark:text-indigo-300'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
@@ -794,9 +922,24 @@ export function ProfilePage({
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === 'favoris'}
+          onClick={() => switchTab('favoris')}
+          className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
+            activeTab === 'favoris'
+              ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-800 dark:text-indigo-300'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+          }`}
+        >
+          <Star className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+          <span>Mes Favoris ({totalFavorites})</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === 'carnet'}
           onClick={() => switchTab('carnet')}
-          className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold transition ${
+          className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
             activeTab === 'carnet'
               ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-800 dark:text-indigo-300'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
@@ -811,7 +954,7 @@ export function ProfilePage({
           role="tab"
           aria-selected={activeTab === 'identite'}
           onClick={() => switchTab('identite')}
-          className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold transition ${
+          className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
             activeTab === 'identite'
               ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-800 dark:text-indigo-300'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
@@ -826,7 +969,7 @@ export function ProfilePage({
           role="tab"
           aria-selected={activeTab === 'securite'}
           onClick={() => switchTab('securite')}
-          className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold transition ${
+          className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
             activeTab === 'securite'
               ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-800 dark:text-indigo-300'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
@@ -965,6 +1108,16 @@ export function ProfilePage({
 
           <ProfileAnalyticsCharts index={index} progress={progress} />
 
+          <ProfileBadgesAndPriorities
+            index={index}
+            progress={progress}
+            getFicheStatus={getFicheStatus}
+            totalWrittenNotes={totalWrittenNotes}
+            totalHighlights={totalHighlights}
+            streakStats={streakStats}
+            onUpdatePreferences={onUpdatePreferences}
+          />
+
           {/* Breakdown by UE & Subject */}
           <div className="space-y-5">
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">
@@ -1075,7 +1228,18 @@ export function ProfilePage({
       ) : null}
 
       {/* =================================================================== */}
-      {/* TAB 2 : MON CARNET (NOTES & SURLIGNAGES CENTRALISÉS)                */}
+      {/* TAB 2 : MES FAVORIS                                                 */}
+      {/* =================================================================== */}
+      {activeTab === 'favoris' ? (
+        <ProfileFavoritesTab
+          index={index}
+          favorites={progress.favorites}
+          onToggleFavorite={onToggleFavorite}
+        />
+      ) : null}
+
+      {/* =================================================================== */}
+      {/* TAB 3 : MON CARNET (NOTES & SURLIGNAGES CENTRALISÉS)                */}
       {/* =================================================================== */}
       {activeTab === 'carnet' ? (
         <div className="space-y-5">
@@ -1109,6 +1273,102 @@ export function ProfilePage({
                   </option>
                 ))}
               </select>
+
+              {filteredCarnetEntries.length > 0 ? (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const lines: string[] = [
+                        `# Mon carnet de révision — ReviseL3-MDO`,
+                        ``,
+                        `Exporté le ${new Date().toLocaleDateString('fr-FR')}`,
+                        ``,
+                      ];
+                      for (const { note, fiche } of filteredCarnetEntries) {
+                        const mat = fiche ? matiereBySlug.get(fiche.matiere) : undefined;
+                        lines.push(`## ${mat ? `[${mat.nomCourt}] ` : ''}${fiche?.titre ?? note.ficheId}`);
+                        lines.push('');
+                        if (note.content.trim() && carnetColor === 'all' && carnetType !== 'highlights') {
+                          lines.push('### Note personnelle');
+                          lines.push(note.content.trim());
+                          lines.push('');
+                        }
+                        if (note.highlights.length > 0 && carnetType !== 'notes') {
+                          lines.push('### Passages surlignés');
+                          for (const hl of note.highlights) {
+                            const cfg = HIGHLIGHT_COLOR_STYLES[hl.color] ?? HIGHLIGHT_COLOR_STYLES.yellow;
+                            lines.push(`> **${cfg.label}** : « ${hl.text} »`);
+                            if (hl.comment) lines.push(`> _Note : ${hl.comment}_`);
+                            lines.push('');
+                          }
+                        }
+                      }
+                      const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `mon-carnet-l3-mdo-${new Date().toISOString().slice(0, 10)}.md`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    <Download className="h-3.5 w-3.5 text-indigo-500" aria-hidden="true" />
+                    .md
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sectionsHtml = filteredCarnetEntries
+                        .map(({ note, fiche }) => {
+                          const mat = fiche ? matiereBySlug.get(fiche.matiere) : undefined;
+                          const noteBlock =
+                            note.content.trim() && carnetColor === 'all' && carnetType !== 'highlights'
+                              ? `<div class="block"><h3>Note personnelle</h3><p class="pre">${escapeHtml(note.content.trim())}</p></div>`
+                              : '';
+                          const hlBlock =
+                            note.highlights.length > 0 && carnetType !== 'notes'
+                              ? `<div class="block"><h3>Passages surlignés</h3>${note.highlights
+                                  .map((hl) => {
+                                    const cfg = HIGHLIGHT_COLOR_STYLES[hl.color] ?? HIGHLIGHT_COLOR_STYLES.yellow;
+                                    return `<div class="hl"><strong>${escapeHtml(cfg.label)}</strong> : « ${escapeHtml(hl.text)} »${
+                                      hl.comment ? `<div class="comment">Note : ${escapeHtml(hl.comment)}</div>` : ''
+                                    }</div>`;
+                                  })
+                                  .join('')}</div>`
+                              : '';
+                          return `<article><h2>${mat ? `<span class="tag">${escapeHtml(mat.nomCourt)}</span> ` : ''}${escapeHtml(fiche?.titre ?? note.ficheId)}</h2>${noteBlock}${hlBlock}</article>`;
+                        })
+                        .join('');
+                      const htmlDoc = `<!doctype html><html lang="fr"><head><meta charset="utf-8"/><title>Mon carnet L3 MDO</title><style>@page{size:A4;margin:14mm;}body{font-family:Arial,sans-serif;color:#0f172a;font-size:10pt;line-height:1.45;}h1{font-size:16pt;margin:0 0 4pt;}header{border-bottom:1.5px solid #cbd5e1;padding-bottom:8pt;margin-bottom:14pt;color:#475569;font-size:9pt;}article{margin-bottom:16pt;break-inside:avoid;}h2{font-size:12pt;margin:0 0 6pt;border-left:3px solid #4f46e5;padding-left:6pt;}h3{font-size:9.5pt;margin:6pt 0 3pt;color:#334155;}.tag{font-size:8pt;background:#eef2ff;color:#3730a3;padding:1pt 4pt;border-radius:3pt;}.pre{white-space:pre-wrap;margin:0;}.hl{border:1px solid #e2e8f0;border-left:3px solid #f59e0b;padding:6pt 8pt;margin:4pt 0;border-radius:4pt;break-inside:avoid;}.comment{font-size:8.5pt;font-style:italic;color:#475569;margin-top:3pt;}</style></head><body><header><h1>Mon carnet de révision — ReviseL3-MDO</h1>Exporté le ${new Date().toLocaleDateString('fr-FR')} · ${filteredCarnetEntries.length} fiche(s)</header>${sectionsHtml}</body></html>`;
+                      const iframe = document.createElement('iframe');
+                      iframe.style.position = 'fixed';
+                      iframe.style.width = '0';
+                      iframe.style.height = '0';
+                      iframe.style.border = '0';
+                      document.body.appendChild(iframe);
+                      const doc = iframe.contentDocument || iframe.contentWindow?.document;
+                      if (doc) {
+                        doc.open();
+                        doc.write(htmlDoc);
+                        doc.close();
+                        iframe.contentWindow?.focus();
+                        window.setTimeout(() => {
+                          iframe.contentWindow?.print();
+                          window.setTimeout(() => iframe.remove(), 1000);
+                        }, 200);
+                      } else {
+                        iframe.remove();
+                      }
+                    }}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    <Printer className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                    PDF A4
+                  </button>
+                </div>
+              ) : null}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1274,23 +1534,37 @@ export function ProfilePage({
                                     <span className={`h-2 w-2 rounded-full ${cfg.dotClass}`} />
                                     {cfg.label}
                                   </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => void copyText(hl.id, hl.text)}
-                                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-slate-500 hover:bg-white/70 dark:text-slate-400 dark:hover:bg-slate-900/60"
-                                  >
-                                    {copiedId === hl.id ? (
-                                      <>
-                                        <Check className="h-3 w-3 text-emerald-500" aria-hidden="true" />
-                                        Copié
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Copy className="h-3 w-3" aria-hidden="true" />
-                                        Copier
-                                      </>
-                                    )}
-                                  </button>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => void copyText(hl.id, hl.text)}
+                                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-slate-500 hover:bg-white/70 dark:text-slate-400 dark:hover:bg-slate-900/60"
+                                    >
+                                      {copiedId === hl.id ? (
+                                        <>
+                                          <Check className="h-3 w-3 text-emerald-500" aria-hidden="true" />
+                                          Copié
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Copy className="h-3 w-3" aria-hidden="true" />
+                                          Copier
+                                        </>
+                                      )}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (!window.confirm('Supprimer ce passage surligné ?')) return;
+                                        void removeHighlightFromFiche(note.ficheId, hl.id);
+                                      }}
+                                      aria-label="Supprimer ce surlignage"
+                                      title="Supprimer"
+                                      className="inline-flex items-center rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/60 dark:hover:text-rose-400"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                    </button>
+                                  </div>
                                 </div>
                                 <p className="mt-1 leading-relaxed text-slate-800 dark:text-slate-100">
                                   « {hl.text} »
@@ -1410,6 +1684,28 @@ export function ProfilePage({
                       >
                         {em || 'Initiales'}
                       </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Bannière du profil
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {BANNER_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setBannerStyle(opt.id)}
+                        title={opt.label}
+                        aria-label={`Bannière ${opt.label}`}
+                        className={`h-8 w-12 rounded-xl border transition ${opt.swatchCls} ${
+                          bannerStyle === opt.id
+                            ? 'border-slate-900 ring-2 ring-slate-900/30 dark:border-white dark:ring-white/30'
+                            : 'border-transparent opacity-80 hover:opacity-100'
+                        }`}
+                      />
                     ))}
                   </div>
                 </div>
@@ -1601,6 +1897,78 @@ export function ProfilePage({
               </button>
             </div>
           </section>
+
+          {onSetMatiereExamDate ? (
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-slate-50">
+                    <CalendarClock className="h-4.5 w-4.5 text-indigo-500" aria-hidden="true" />
+                    Calendrier des partiels par matière
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    Enregistré automatiquement : alimente tes comptes à rebours et tes priorités de révision.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+                {[...index.matieres]
+                  .sort((a, b) => a.numero - b.numero)
+                  .map((mat) => {
+                    const colors = getMatiereColors(mat.couleur);
+                    const val = progress.examDatesByMatiere?.[mat.slug] ?? '';
+                    const cd = computeExamCountdown(val);
+                    return (
+                      <div
+                        key={mat.slug}
+                        className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`rounded border px-2 py-0.5 text-[11px] font-bold ${colors.badge}`}>
+                            {mat.nomCourt}
+                          </span>
+                          {cd !== null ? (
+                            <span
+                              className={`text-[11px] font-bold ${
+                                cd >= 0 && cd <= 14
+                                  ? 'text-amber-600 dark:text-amber-400'
+                                  : cd < 0
+                                    ? 'text-slate-400'
+                                    : 'text-emerald-600 dark:text-emerald-400'
+                              }`}
+                            >
+                              {cd === 0 ? "Aujourd'hui !" : cd > 0 ? `J-${cd}` : `Passé (${Math.abs(cd)} j)`}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">Non définie</span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="date"
+                            value={val}
+                            onChange={(e) => onSetMatiereExamDate(mat.slug, e.target.value || null)}
+                            aria-label={`Date de partiel pour ${mat.nom}`}
+                            className="min-h-9 flex-1 min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                          />
+                          {val ? (
+                            <button
+                              type="button"
+                              onClick={() => onSetMatiereExamDate(mat.slug, null)}
+                              aria-label={`Effacer la date de ${mat.nom}`}
+                              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400 hover:border-rose-200 hover:text-rose-600 dark:border-slate-700 dark:bg-slate-900"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            </section>
+          ) : null}
         </form>
       ) : null}
 

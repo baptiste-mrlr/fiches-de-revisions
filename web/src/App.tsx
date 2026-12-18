@@ -195,6 +195,9 @@ function AppShell() {
                 syncState={syncState}
                 getFicheStatus={getFicheStatus}
                 onUpdateProfile={updateProfileInfo}
+                onToggleFavorite={toggleFavorite}
+                onUpdatePreferences={updatePreferences}
+                onSetMatiereExamDate={setMatiereExamDate}
                 onExportProgress={exportProgressJson}
                 onImportProgress={importProgressJson}
                 onResetProgress={resetProgress}

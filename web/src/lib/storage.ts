@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import type {
   AvatarColor,
+  BannerStyle,
   FicheStatutRevision,
   FlashcardStatut,
   ParcoursL3,
@@ -41,6 +42,16 @@ const VALID_AVATAR_COLORS = new Set<AvatarColor>([
   'orange',
 ]);
 
+const VALID_BANNER_STYLES = new Set<BannerStyle>([
+  'indigo',
+  'violet',
+  'emerald',
+  'amber',
+  'rose',
+  'sky',
+  'slate',
+]);
+
 const VALID_PARCOURS = new Set<ParcoursL3>([
   'formation_initiale',
   'alternance',
@@ -75,6 +86,12 @@ export function sanitizeProfileInfo(raw: unknown): UserProfileInfo | undefined {
   }
   if (typeof input.avatarEmoji === 'string' && input.avatarEmoji.trim()) {
     clean.avatarEmoji = input.avatarEmoji.trim().slice(0, 16);
+  }
+  if (
+    typeof input.bannerStyle === 'string' &&
+    VALID_BANNER_STYLES.has(input.bannerStyle as BannerStyle)
+  ) {
+    clean.bannerStyle = input.bannerStyle as BannerStyle;
   }
   if (
     typeof input.photoDataUrl === 'string' &&
