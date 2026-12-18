@@ -36,6 +36,7 @@ export function usePwaInstall() {
   );
   const [offlineCacheReady, setOfflineCacheReady] = useState<boolean>(false);
   const [waitingWorker, setWaitingWorker] = useState<ServiceWorker | null>(null);
+  const [isUpdating, setIsUpdating] = useState<boolean>(false);
   const [bannerDismissed, setBannerDismissed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(BANNER_DISMISSED_KEY) === '1';
@@ -78,6 +79,8 @@ export function usePwaInstall() {
 
   useEffect(() => {
     let active = true;
+    let lastUpdateCheck = Date.now();
+    let swRegistration: ServiceWorkerRegistration | null = null;
 
     async function inspectOfflineAndSw() {
       if (typeof window !== 'undefined' && 'caches' in window) {
@@ -95,6 +98,7 @@ export function usePwaInstall() {
         try {
           const reg = await navigator.serviceWorker.getRegistration();
           if (!reg || !active) return;
+          swRegistration = reg;
           if (reg.waiting) {
             setWaitingWorker(reg.waiting);
           }
@@ -120,6 +124,19 @@ export function usePwaInstall() {
 
     void inspectOfflineAndSw();
 
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (!swRegistration) return;
+      const now = Date.now();
+      if (now - lastUpdateCheck < 5 * 60 * 1000) return;
+      lastUpdateCheck = now;
+      void swRegistration.update().catch(() => {
+        // Ignore network errors during background update check
+      });
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     let refreshing = false;
     const onControllerChange = () => {
       if (refreshing) return;
@@ -133,6 +150,7 @@ export function usePwaInstall() {
 
     return () => {
       active = false;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
       }
@@ -152,7 +170,12 @@ export function usePwaInstall() {
 
   const applyAppUpdate = useCallback(() => {
     if (!waitingWorker) return;
+    setIsUpdating(true);
     waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+    // Safety net for iOS Safari PWA if controllerchange is delayed
+    window.setTimeout(() => {
+      window.location.reload();
+    }, 3500);
   }, [waitingWorker]);
 
   const dismissBanner = useCallback(() => {
@@ -171,6 +194,7 @@ export function usePwaInstall() {
     isOnline,
     offlineCacheReady,
     updateAvailable: Boolean(waitingWorker),
+    isUpdating,
     bannerDismissed,
     promptNativeInstall,
     applyAppUpdate,

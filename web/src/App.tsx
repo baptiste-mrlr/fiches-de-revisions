@@ -58,6 +58,7 @@ function AppShell() {
     isOnline,
     offlineCacheReady,
     updateAvailable,
+    isUpdating,
     bannerDismissed,
     promptNativeInstall,
     applyAppUpdate,
@@ -117,6 +118,7 @@ function AppShell() {
         isOnline={isOnline}
         offlineCacheReady={offlineCacheReady}
         updateAvailable={updateAvailable}
+        isUpdating={isUpdating}
         onApplyAppUpdate={applyAppUpdate}
         onOpenAuth={() => setAuthModalOpen(true)}
         onOpenNewFiche={() => openNewFiche()}

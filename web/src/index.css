@@ -282,6 +282,96 @@ html[data-font="serif"] .fiche-prose {
   line-height: 1.76;
 }
 
+/* Dyslexia-friendly reading mode (Atkinson Hyperlegible) */
+html[data-font="dyslexic"] .fiche-prose {
+  font-family: 'Atkinson Hyperlegible', Verdana, ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.025em;
+  word-spacing: 0.08em;
+}
+
+/* Relaxed spacing accessibility mode */
+html[data-spacing="relaxed"] .fiche-prose {
+  line-height: 1.95;
+  letter-spacing: 0.025em;
+  word-spacing: 0.09em;
+}
+
+html[data-spacing="relaxed"] .fiche-prose p,
+html[data-spacing="relaxed"] .fiche-prose li {
+  margin-block: 0.85em;
+}
+
+/* High contrast accessibility mode (non-print) */
+@media screen {
+  html[data-contrast="high"] body {
+    color: #020617 !important;
+  }
+
+  html[data-contrast="high"] .text-slate-500,
+  html[data-contrast="high"] .text-slate-600 {
+    color: #1e293b !important;
+  }
+
+  html[data-contrast="high"] .border-slate-200,
+  html[data-contrast="high"] .border-slate-100 {
+    border-color: #64748b !important;
+  }
+
+  html[data-contrast="high"][data-theme="dark"] body {
+    background-color: #000000 !important;
+    color: #f8fafc !important;
+  }
+
+  html[data-contrast="high"][data-theme="dark"] .text-slate-400,
+  html[data-contrast="high"][data-theme="dark"] .text-slate-300 {
+    color: #f1f5f9 !important;
+  }
+
+  html[data-contrast="high"][data-theme="dark"] .border-slate-800,
+  html[data-contrast="high"][data-theme="dark"] .border-slate-700 {
+    border-color: #94a3b8 !important;
+  }
+
+  html[data-contrast="high"][data-theme="sepia"] body {
+    background-color: #fdf6e3 !important;
+    color: #1a120b !important;
+  }
+
+  html[data-contrast="high"][data-theme="sepia"] .border-slate-200,
+  html[data-contrast="high"][data-theme="sepia"] .border-slate-100 {
+    border-color: #7c5f3a !important;
+  }
+
+  html[data-contrast="high"] :is(a, button, input, select, textarea):focus-visible {
+    outline: 3px solid var(--accent-tab) !important;
+    outline-offset: 2px !important;
+  }
+}
+
+/* Smooth page route transition */
+@keyframes pageTransitionEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-transition-enter {
+  animation: pageTransitionEnter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-transition-enter,
+  .animate-fade-slide-up,
+  .animate-confetti-pop {
+    animation: none !important;
+  }
+}
+
 /* Warm Sepia / Paper eye-comfort theme (non-print only) */
 @media screen {
   html[data-theme="sepia"] body {

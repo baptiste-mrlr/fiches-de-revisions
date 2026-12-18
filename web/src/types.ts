@@ -151,7 +151,7 @@ export interface UserProfileInfo {
 }
 
 export type ThemePreference = 'system' | 'light' | 'dark' | 'sepia';
-export type ReadingFontPreference = 'sans' | 'serif';
+export type ReadingFontPreference = 'sans' | 'serif' | 'dyslexic';
 export type TextScalePreference = 'sm' | 'md' | 'lg';
 export type AccentColorPreference = 'indigo' | 'violet' | 'emerald' | 'amber' | 'rose' | 'sky';
 
@@ -161,6 +161,36 @@ export interface UserPreferences {
   textScale?: TextScalePreference;
   accentColor?: AccentColorPreference;
   dailyGoal?: number;
+  highContrast?: boolean;
+  relaxedSpacing?: boolean;
+}
+
+export interface QcmAttemptEntry {
+  ficheId: string;
+  matiere?: string;
+  score: number;
+  total: number;
+  date: string;
+}
+
+export type FeedbackCategory = 'erreur' | 'imprecision' | 'suggestion' | 'question';
+export type FeedbackStatus = 'open' | 'resolved';
+
+export interface FicheFeedbackDoc {
+  id: string;
+  ficheId: string;
+  ficheTitre: string;
+  matiere: string;
+  section?: string;
+  category: FeedbackCategory;
+  message: string;
+  status: FeedbackStatus;
+  authorUid: string;
+  authorName?: string;
+  authorEmail?: string;
+  adminNote?: string;
+  createdAt: string;
+  resolvedAt?: string;
 }
 
 export interface UserFavorites {
@@ -173,6 +203,7 @@ export interface UserProgress {
   version: 1;
   ficheStatus: Record<string, FicheStatutRevision>;
   qcmScores: Record<string, QcmBestScore>;
+  qcmHistory?: QcmAttemptEntry[];
   flashcardStatus: Record<string, FlashcardStatut>;
   profile?: UserProfileInfo;
   studyDates?: string[];

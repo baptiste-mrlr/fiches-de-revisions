@@ -46,10 +46,11 @@ rules_version = '2';
 //   - ficheStatus: map (required, max 500 entries) - Per-fiche revision status
 //   - qcmScores: map (required, max 500 entries) - Best QCM scores per fiche
 //   - flashcardStatus: map (required, max 5000 entries) - Per-flashcard mastery status
+//   - qcmHistory: list<map> (optional, max 150 items) - History of completed QCM attempts
 //   - profile: map (optional, max 15 entries) - Private student profile settings (firstName, lastName, avatarColor, avatarEmoji, photoDataUrl, parcours, tdGroup, entreprise, targetGrade, examDate, bio)
 //   - studyDates: list<string> (optional, max 400 items) - Study activity dates for streak tracking
 //   - favorites: map (optional, max 5 entries) - Bookmarked item IDs (fiches: max 300, flashcards: max 1500, qcm: max 1500)
-//   - preferences: map (optional, max 8 entries) - Synced UI preferences (theme, fontFamily, textScale, accentColor, dailyGoal)
+//   - preferences: map (optional, max 10 entries) - Synced UI preferences (theme, fontFamily, textScale, accentColor, dailyGoal, highContrast, relaxedSpacing)
 //   - examDatesByMatiere: map (optional, max 30 entries) - Per-subject exam date strings
 //   - lastSeenNewsAt: string (optional, max 64 chars) - ISO timestamp of last viewed news/changelog
 //   - updatedAt: string (required, max 64 chars) - ISO timestamp of last update
@@ -61,6 +62,24 @@ rules_version = '2';
 //   - content: string (required, max 60000 chars) - Personal markdown/text notes
 //   - highlights: list (required, max 200 items) - Saved text highlights
 //   - updatedAt: string (required, max 64 chars) - ISO timestamp of last update
+//
+// Collection: fiche_feedback
+// Document ID: {reportId} (matches data.id)
+// Fields:
+//   - id: string (required, 1..80 chars, must equal {reportId}, immutable) - Report identifier
+//   - ficheId: string (required, 1..140 chars) - Target fiche identifier
+//   - ficheTitre: string (required, 1..300 chars) - Target fiche title
+//   - matiere: string (required, 1..80 chars) - Target fiche subject slug
+//   - section: string (optional, max 150 chars) - Optional section heading
+//   - category: string (required, enum: 'erreur' | 'imprecision' | 'suggestion' | 'question') - Feedback category
+//   - message: string (required, 3..1500 chars) - Feedback message
+//   - status: string (required, enum: 'open' | 'resolved') - Workflow status ('open' on create)
+//   - authorUid: string (required, 1..128 chars, must equal auth.uid on create, immutable) - Reporter UID
+//   - authorName: string (optional, max 120 chars) - Reporter display name (PII, admin-read only)
+//   - authorEmail: string (optional, max 160 chars) - Reporter email (PII, admin-read only)
+//   - adminNote: string (optional, max 600 chars, admin-only on update) - Admin resolution note
+//   - createdAt: string (required, max 64 chars, immutable) - ISO timestamp of creation
+//   - resolvedAt: string (optional, max 64 chars, admin-only on update) - ISO timestamp of resolution
 //
 // ============================================================================
 
@@ -208,13 +227,18 @@ service cloud.firestore {
 
     function isValidPreferencesMap(pref) {
       return pref is map &&
-        pref.size() <= 8 &&
-        pref.keys().hasOnly(['theme', 'fontFamily', 'textScale', 'accentColor', 'dailyGoal']) &&
+        pref.size() <= 10 &&
+        pref.keys().hasOnly([
+          'theme', 'fontFamily', 'textScale', 'accentColor', 'dailyGoal',
+          'highContrast', 'relaxedSpacing'
+        ]) &&
         (!('theme' in pref) || (pref.theme is string && pref.theme in ['system', 'light', 'dark', 'sepia'])) &&
-        (!('fontFamily' in pref) || (pref.fontFamily is string && pref.fontFamily in ['sans', 'serif'])) &&
+        (!('fontFamily' in pref) || (pref.fontFamily is string && pref.fontFamily in ['sans', 'serif', 'dyslexic'])) &&
         (!('textScale' in pref) || (pref.textScale is string && pref.textScale in ['sm', 'md', 'lg'])) &&
         (!('accentColor' in pref) || (pref.accentColor is string && pref.accentColor in ['indigo', 'violet', 'emerald', 'amber', 'rose', 'sky'])) &&
-        (!('dailyGoal' in pref) || (pref.dailyGoal is number && pref.dailyGoal >= 1 && pref.dailyGoal <= 100));
+        (!('dailyGoal' in pref) || (pref.dailyGoal is number && pref.dailyGoal >= 1 && pref.dailyGoal <= 100)) &&
+        (!('highContrast' in pref) || pref.highContrast is bool) &&
+        (!('relaxedSpacing' in pref) || pref.relaxedSpacing is bool);
     }
 
     function isValidUserProgress(data) {
@@ -223,7 +247,7 @@ service cloud.firestore {
         ]) &&
         hasOnlyAllowedFields([
           'version', 'displayName', 'email', 'ficheStatus',
-          'qcmScores', 'flashcardStatus', 'profile', 'studyDates',
+          'qcmScores', 'flashcardStatus', 'qcmHistory', 'profile', 'studyDates',
           'favorites', 'preferences', 'examDatesByMatiere', 'lastSeenNewsAt',
           'updatedAt'
         ]) &&
@@ -237,6 +261,7 @@ service cloud.firestore {
         data.qcmScores.size() <= 500 &&
         data.flashcardStatus is map &&
         data.flashcardStatus.size() <= 5000 &&
+        (!('qcmHistory' in data) || (data.qcmHistory is list && data.qcmHistory.size() <= 150)) &&
         (!('profile' in data) || isValidProfileMap(data.profile)) &&
         (!('studyDates' in data) || (data.studyDates is list && data.studyDates.size() <= 400)) &&
         (!('favorites' in data) || isValidFavoritesMap(data.favorites)) &&
@@ -259,6 +284,48 @@ service cloud.firestore {
         data.highlights.size() <= 200 &&
         data.updatedAt is string &&
         data.updatedAt.size() <= 64;
+    }
+
+    function isValidFicheFeedback(data, reportId) {
+      return hasRequiredFields([
+          'id', 'ficheId', 'ficheTitre', 'matiere', 'category',
+          'message', 'status', 'authorUid', 'createdAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'id', 'ficheId', 'ficheTitre', 'matiere', 'section',
+          'category', 'message', 'status', 'authorUid', 'authorName',
+          'authorEmail', 'adminNote', 'createdAt', 'resolvedAt'
+        ]) &&
+        data.id is string &&
+        data.id == reportId &&
+        data.id.size() > 0 &&
+        data.id.size() <= 80 &&
+        data.ficheId is string &&
+        data.ficheId.size() > 0 &&
+        data.ficheId.size() <= 140 &&
+        data.ficheTitre is string &&
+        data.ficheTitre.size() > 0 &&
+        data.ficheTitre.size() <= 300 &&
+        data.matiere is string &&
+        data.matiere.size() > 0 &&
+        data.matiere.size() <= 80 &&
+        (!('section' in data) || (data.section is string && data.section.size() <= 150)) &&
+        data.category is string &&
+        data.category in ['erreur', 'imprecision', 'suggestion', 'question'] &&
+        data.message is string &&
+        data.message.size() >= 3 &&
+        data.message.size() <= 1500 &&
+        data.status is string &&
+        data.status in ['open', 'resolved'] &&
+        data.authorUid is string &&
+        data.authorUid.size() > 0 &&
+        data.authorUid.size() <= 128 &&
+        (!('authorName' in data) || (data.authorName is string && data.authorName.size() <= 120)) &&
+        (!('authorEmail' in data) || (data.authorEmail is string && data.authorEmail.size() <= 160)) &&
+        (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 600)) &&
+        data.createdAt is string &&
+        data.createdAt.size() <= 64 &&
+        (!('resolvedAt' in data) || (data.resolvedAt is string && data.resolvedAt.size() <= 64));
     }
 
     // ========================================================================
@@ -292,6 +359,23 @@ service cloud.firestore {
         allow create, update: if isOwner(uid) && isValidUserNote(request.resource.data, ficheId);
         allow delete: if isOwner(uid);
       }
+    }
+
+    // Student feedback / error reports on fiches (create by signed-in author; read/manage by admins only)
+    match /fiche_feedback/{reportId} {
+      allow read: if isAdmin();
+      allow create: if isSignedIn() &&
+        isValidFicheFeedback(request.resource.data, reportId) &&
+        request.resource.data.authorUid == request.auth.uid &&
+        request.resource.data.status == 'open' &&
+        !('adminNote' in request.resource.data) &&
+        !('resolvedAt' in request.resource.data);
+      allow update: if isAdmin() &&
+        isValidFicheFeedback(request.resource.data, reportId) &&
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.authorUid == resource.data.authorUid &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
     }
 
     // Default deny all other paths

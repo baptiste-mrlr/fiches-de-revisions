@@ -34,6 +34,7 @@ import { PomodoroWidget } from './PomodoroWidget';
 import { CelebrationToast } from './CelebrationToast';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
 import { WelcomeTourModal, hasSeenWelcomeTour } from './WelcomeTourModal';
+import { AppUpdateToast } from './AppUpdateToast';
 
 interface LayoutProps {
   children: ReactNode;
@@ -50,6 +51,7 @@ interface LayoutProps {
   isOnline: boolean;
   offlineCacheReady?: boolean;
   updateAvailable?: boolean;
+  isUpdating?: boolean;
   onApplyAppUpdate?: () => void;
   onOpenAuth: () => void;
   onOpenNewFiche: () => void;
@@ -72,6 +74,7 @@ export function Layout({
   isOnline,
   offlineCacheReady = false,
   updateAvailable = false,
+  isUpdating = false,
   onApplyAppUpdate,
   onOpenAuth,
   onOpenNewFiche,
@@ -83,6 +86,7 @@ export function Layout({
   const [pomodoroOpen, setPomodoroOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(() => !hasSeenWelcomeTour());
+  const [updateDismissed, setUpdateDismissed] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const mobileMenuRef = useRef<HTMLDivElement | null>(null);
   const { pathname } = useLocation();
@@ -96,6 +100,12 @@ export function Layout({
     logout,
   } = useAuth();
   const [verifyFeedback, setVerifyFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!updateAvailable) {
+      setUpdateDismissed(false);
+    }
+  }, [updateAvailable]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -214,6 +224,22 @@ export function Layout({
             >
               <Timer className="h-4 w-4" aria-hidden="true" />
             </button>
+
+            {updateAvailable && updateDismissed ? (
+              <button
+                type="button"
+                onClick={() => setUpdateDismissed(false)}
+                title="Nouvelle version disponible — cliquer pour mettre à jour"
+                aria-label="Nouvelle version disponible"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-2.5 text-xs font-bold text-indigo-700 shadow-2xs transition hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 dark:hover:bg-indigo-900/70"
+              >
+                <span
+                  className="h-2 w-2 animate-pulse rounded-full bg-indigo-500"
+                  aria-hidden="true"
+                />
+                <span>MÀJ</span>
+              </button>
+            ) : null}
 
             <WhatsNewPopover
               fiches={fiches}
@@ -392,24 +418,6 @@ export function Layout({
           </div>
         </div>
 
-        {updateAvailable && onApplyAppUpdate ? (
-          <div className="border-t border-indigo-200 bg-indigo-50 px-4 py-2 text-xs text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/50 dark:text-indigo-200">
-            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-semibold">
-                <RefreshCw className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-                Une nouvelle version de ReviseL3-MDO est disponible !
-              </span>
-              <button
-                type="button"
-                onClick={onApplyAppUpdate}
-                className="rounded-lg bg-indigo-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-indigo-700"
-              >
-                Mettre à jour l’application
-              </button>
-            </div>
-          </div>
-        ) : null}
-
         {!isOnline ? (
           <div className="border-t border-slate-200 bg-slate-100 px-4 py-1.5 text-center text-[11px] font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
             <span className="inline-flex items-center gap-1.5">
@@ -451,7 +459,11 @@ export function Layout({
         ) : null}
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-3.5 py-5 sm:px-6 sm:py-8">{children}</main>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-3.5 py-5 sm:px-6 sm:py-8">
+        <div key={location.pathname} className="page-transition-enter">
+          {children}
+        </div>
+      </main>
 
       <footer className="no-print border-t border-slate-200 px-4 pt-6 pb-24 sm:pb-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
         <p>Fiches de révisions L3 MDO — IAE de Valenciennes · Synchronisation cloud &amp; export A4</p>
@@ -666,6 +678,14 @@ export function Layout({
       />
 
       <CelebrationToast />
+
+      {updateAvailable && !updateDismissed && onApplyAppUpdate ? (
+        <AppUpdateToast
+          isUpdating={isUpdating}
+          onApplyUpdate={onApplyAppUpdate}
+          onDismiss={() => setUpdateDismissed(true)}
+        />
+      ) : null}
 
       <KeyboardShortcutsModal
         open={shortcutsOpen}

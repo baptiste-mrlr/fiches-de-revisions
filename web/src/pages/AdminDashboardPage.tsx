@@ -8,8 +8,10 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Flag,
   Layers,
   Lock,
+  MessageSquareText,
   Pencil,
   Plus,
   RotateCcw,
@@ -18,11 +20,31 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { ContentIndex, Fiche } from '../types';
+import type { ContentIndex, FeedbackCategory, Fiche } from '../types';
 import { useAuth } from '../lib/auth';
 import { exportFicheToMarkdown, parseMarkdownToFicheDraft } from '../lib/ficheParser';
+import { useAdminFeedbackInbox } from '../lib/feedback';
 import { getMatiereColors } from '../lib/palette';
 import type { EditorTab } from '../components/FicheEditorModal';
+
+const FEEDBACK_CAT_META: Record<FeedbackCategory, { label: string; cls: string }> = {
+  erreur: {
+    label: 'Erreur',
+    cls: 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300',
+  },
+  imprecision: {
+    label: 'Imprécision',
+    cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300',
+  },
+  suggestion: {
+    label: 'Suggestion',
+    cls: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300',
+  },
+  question: {
+    label: 'Question',
+    cls: 'bg-sky-100 text-sky-700 dark:bg-sky-950/70 dark:text-sky-300',
+  },
+};
 
 interface AdminDashboardPageProps {
   index: ContentIndex;
@@ -64,6 +86,18 @@ export function AdminDashboardPage({
   onOpenAdminEmails,
 }: AdminDashboardPageProps) {
   const { isAdmin, isPrimaryAdmin, adminEmails } = useAuth();
+  const [adminTab, setAdminTab] = useState<'fiches' | 'feedback'>('fiches');
+  const [fbFilter, setFbFilter] = useState<'open' | 'resolved' | 'all'>('open');
+  const [adminNoteDrafts, setAdminNoteDrafts] = useState<Record<string, string>>({});
+  const {
+    reports: feedbackReports,
+    openCount: openFeedbackCount,
+    loading: feedbackLoading,
+    error: feedbackInboxError,
+    markResolved: markFeedbackResolved,
+    reopenReport: reopenFeedbackReport,
+    deleteReport: deleteFeedbackReport,
+  } = useAdminFeedbackInbox(isAdmin);
   const [query, setQuery] = useState('');
   const [matiereFilter, setMatiereFilter] = useState('all');
   const [statutFilter, setStatutFilter] = useState<'all' | 'publie' | 'brouillon'>('all');
@@ -382,7 +416,250 @@ export function AdminDashboardPage({
         </div>
       ) : null}
 
-      {/* Filter Bar */}
+      {/* Onglets Admin : Catalogue vs Retours étudiants */}
+      <div
+        role="tablist"
+        aria-label="Sections d'administration"
+        className="inline-flex w-full sm:w-auto gap-1 rounded-2xl border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={adminTab === 'fiches'}
+          onClick={() => setAdminTab('fiches')}
+          className={`inline-flex flex-1 sm:flex-initial items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            adminTab === 'fiches'
+              ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-800 dark:text-indigo-300'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+          }`}
+        >
+          <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+          Catalogue ({adminStats.total})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={adminTab === 'feedback'}
+          onClick={() => setAdminTab('feedback')}
+          className={`inline-flex flex-1 sm:flex-initial items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            adminTab === 'feedback'
+              ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-800 dark:text-indigo-300'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+          }`}
+        >
+          <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
+          Retours étudiants
+          {openFeedbackCount > 0 ? (
+            <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+              {openFeedbackCount}
+            </span>
+          ) : null}
+        </button>
+      </div>
+
+      {adminTab === 'feedback' ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'open', label: `Ouverts (${openFeedbackCount})` },
+                  {
+                    id: 'resolved',
+                    label: `Résolus (${feedbackReports.length - openFeedbackCount})`,
+                  },
+                  { id: 'all', label: `Tous (${feedbackReports.length})` },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setFbFilter(opt.id)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                    fbFilter === opt.id
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Temps réel Firestore · collection <code>fiche_feedback</code>
+            </p>
+          </div>
+
+          {feedbackInboxError ? (
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+              {feedbackInboxError}
+            </div>
+          ) : feedbackLoading ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+              Chargement des retours étudiants…
+            </div>
+          ) : (() => {
+            const visibleReports = feedbackReports.filter((r) =>
+              fbFilter === 'all' ? true : r.status === fbFilter,
+            );
+            if (visibleReports.length === 0) {
+              return (
+                <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900">
+                  <Flag className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600" aria-hidden="true" />
+                  <p className="mt-2 text-sm font-bold text-slate-700 dark:text-slate-200">
+                    Aucun retour dans cette vue
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    Les signalements envoyés depuis les fiches apparaîtront ici instantanément.
+                  </p>
+                </div>
+              );
+            }
+            return (
+              <div className="space-y-3">
+                {visibleReports.map((report) => {
+                  const cat = FEEDBACK_CAT_META[report.category] ?? FEEDBACK_CAT_META.erreur;
+                  const targetFiche = index.fiches.find((f) => f.id === report.ficheId);
+                  const mat = matiereBySlug.get(report.matiere);
+                  const mColors = getMatiereColors(mat?.couleur ?? 'indigo');
+                  const noteDraft = adminNoteDrafts[report.id] ?? report.adminNote ?? '';
+                  const dateLabel = report.createdAt
+                    ? new Date(report.createdAt).toLocaleString('fr-FR', {
+                        dateStyle: 'short',
+                        timeStyle: 'short',
+                      })
+                    : '';
+
+                  return (
+                    <article
+                      key={report.id}
+                      className={`rounded-2xl border p-4 sm:p-5 shadow-2xs ${
+                        report.status === 'open'
+                          ? 'border-amber-200 bg-white dark:border-amber-900/60 dark:bg-slate-900'
+                          : 'border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/60'
+                      }`}
+                    >
+                      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                        <div className="min-w-0 space-y-2 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${cat.cls}`}>
+                              {cat.label}
+                            </span>
+                            <span className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${mColors.badge}`}>
+                              {mat?.nomCourt ?? report.matiere}
+                            </span>
+                            <span
+                              className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                                report.status === 'open'
+                                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
+                                  : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
+                              }`}
+                            >
+                              {report.status === 'open' ? 'Ouvert' : 'Résolu'}
+                            </span>
+                            <span className="text-[11px] text-slate-400">{dateLabel}</span>
+                          </div>
+
+                          <div>
+                            <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                              {report.ficheTitre}
+                              {report.section ? (
+                                <span className="font-normal text-slate-500 dark:text-slate-400">
+                                  {' '}
+                                  · {report.section}
+                                </span>
+                              ) : null}
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              Par {report.authorName || report.authorEmail || 'Étudiant'}
+                              {report.authorEmail && report.authorName ? ` (${report.authorEmail})` : ''}
+                            </p>
+                          </div>
+
+                          <p className="whitespace-pre-wrap rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-800 dark:bg-slate-950/60 dark:text-slate-200">
+                            {report.message}
+                          </p>
+
+                          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                            <input
+                              type="text"
+                              value={noteDraft}
+                              onChange={(e) =>
+                                setAdminNoteDrafts((prev) => ({
+                                  ...prev,
+                                  [report.id]: e.target.value,
+                                }))
+                              }
+                              placeholder="Note de résolution (optionnel)…"
+                              className="min-h-9 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-800 outline-none focus:border-indigo-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          {targetFiche ? (
+                            <>
+                              <Link
+                                to={`/matiere/${targetFiche.matiere}/${targetFiche.slug}`}
+                                className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                              >
+                                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                                Voir
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => onEditFiche(targetFiche, 'cours')}
+                                className="inline-flex min-h-9 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                              >
+                                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                Éditer
+                              </button>
+                            </>
+                          ) : null}
+
+                          {report.status === 'open' ? (
+                            <button
+                              type="button"
+                              onClick={() => void markFeedbackResolved(report.id, noteDraft)}
+                              className="inline-flex min-h-9 items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              Résoudre
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void reopenFeedbackReport(report.id)}
+                              className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                              Rouvrir
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!window.confirm('Supprimer définitivement ce retour ?')) return;
+                              void deleteFeedbackReport(report.id);
+                            }}
+                            title="Supprimer ce retour"
+                            className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </div>
+      ) : (
+        <>
+          {/* Filter Bar */}
       <div className="grid grid-cols-1 gap-2.5 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800 dark:bg-slate-900">
         <div className="relative min-w-0">
           <Search
@@ -587,6 +864,8 @@ export function AdminDashboardPage({
           );
         })}
       </div>
+        </>
+      )}
     </div>
   );
 }

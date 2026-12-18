@@ -13,7 +13,7 @@ const LEGACY_STORAGE_KEY = 'color-scheme';
 export const UI_PREFS_STORAGE_KEY = 'revisel3_ui_prefs_v1';
 
 const VALID_THEMES = new Set<ThemePreference>(['system', 'light', 'dark', 'sepia']);
-const VALID_FONTS = new Set<ReadingFontPreference>(['sans', 'serif']);
+const VALID_FONTS = new Set<ReadingFontPreference>(['sans', 'serif', 'dyslexic']);
 const VALID_SCALES = new Set<TextScalePreference>(['sm', 'md', 'lg']);
 const VALID_ACCENTS = new Set<AccentColorPreference>([
   'indigo',
@@ -52,6 +52,12 @@ export function sanitizeUiPreferences(raw: unknown): UserPreferences {
   }
   if (typeof input.dailyGoal === 'number' && Number.isFinite(input.dailyGoal)) {
     out.dailyGoal = Math.max(1, Math.min(100, Math.round(input.dailyGoal)));
+  }
+  if (typeof input.highContrast === 'boolean') {
+    out.highContrast = input.highContrast;
+  }
+  if (typeof input.relaxedSpacing === 'boolean') {
+    out.relaxedSpacing = input.relaxedSpacing;
   }
 
   return out;
@@ -106,6 +112,8 @@ export function applyUiPreferences(prefs: UserPreferences = getStoredUiPreferenc
 
   document.documentElement.dataset.font = prefs.fontFamily ?? 'sans';
   document.documentElement.dataset.accent = prefs.accentColor ?? 'indigo';
+  document.documentElement.dataset.contrast = prefs.highContrast ? 'high' : 'normal';
+  document.documentElement.dataset.spacing = prefs.relaxedSpacing ? 'relaxed' : 'normal';
 }
 
 export function saveUiPreferencesLocal(prefs: UserPreferences): UserPreferences {

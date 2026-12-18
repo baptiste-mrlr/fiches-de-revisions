@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  BookMarked,
   BookOpen,
   Calendar,
   CheckCircle2,
@@ -17,6 +18,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Flag,
   Globe,
   GraduationCap,
   HardDrive,
@@ -59,6 +61,8 @@ import { FlashcardsDeck } from '../components/FlashcardsDeck';
 import { QuizRunner } from '../components/QuizRunner';
 import { PersonalNotesPanel } from '../components/PersonalNotesPanel';
 import { ShareQrModal } from '../components/ShareQrModal';
+import { QuickGlossaryDrawer } from '../components/QuickGlossaryDrawer';
+import { ReportFeedbackModal } from '../components/ReportFeedbackModal';
 import { triggerCelebration } from '../components/CelebrationToast';
 import type { EditorTab } from '../components/FicheEditorModal';
 
@@ -69,7 +73,7 @@ interface FichePageProps {
   flashcardStatus: Record<string, FlashcardStatut>;
   setFlashcardStatus: (cardId: string, status: FlashcardStatut) => void;
   qcmScores: Record<string, QcmBestScore>;
-  onRecordQcmScore: (ficheId: string, score: number, total: number) => void;
+  onRecordQcmScore: (ficheId: string, score: number, total: number, matiere?: string) => void;
   isAdmin: boolean;
   onEditFiche: (fiche: Fiche, initialTab?: EditorTab) => void;
   onOpenAuth: () => void;
@@ -157,6 +161,11 @@ export function FichePage({
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
   const [mobileTocSheetOpen, setMobileTocSheetOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [quickGlossaryOpen, setQuickGlossaryOpen] = useState(false);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [swipeFeedback, setSwipeFeedback] = useState<string | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number; ignore: boolean } | null>(null);
+  const swipeTimerRef = useRef<number | null>(null);
   const [shareSectionId, setShareSectionId] = useState<string | null>(null);
   const [includeExtrasInPrint, setIncludeExtrasInPrint] = useState<boolean>(false);
   const [includeNotesInPrint, setIncludeNotesInPrint] = useState<boolean>(false);
@@ -517,6 +526,51 @@ export function FichePage({
     }
   };
 
+  const TAB_ORDER: TabKey[] = ['cours', 'flashcards', 'qcm', 'notes'];
+  const TAB_LABELS: Record<TabKey, string> = {
+    cours: 'Cours',
+    flashcards: 'Flashcards',
+    qcm: 'QCM',
+    notes: 'Mes notes',
+  };
+
+  const handlePanelTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (window.innerWidth >= 1024 || e.touches.length !== 1) {
+      touchStartRef.current = null;
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    const ignore = Boolean(
+      target?.closest('table, .katex-display, .mermaid, .mermaid-container, pre, input, textarea, select, [data-no-swipe]'),
+    );
+    const touch = e.touches[0];
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY, ignore };
+  };
+
+  const handlePanelTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || start.ignore || e.changedTouches.length !== 1) return;
+    const touch = e.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+
+    const currentIdx = TAB_ORDER.indexOf(activeTab);
+    const nextIdx = dx < 0 ? currentIdx + 1 : currentIdx - 1;
+    if (nextIdx < 0 || nextIdx >= TAB_ORDER.length) return;
+    const nextTab = TAB_ORDER[nextIdx];
+    selectTab(nextTab);
+    setSwipeFeedback(dx < 0 ? `${TAB_LABELS[nextTab]} →` : `← ${TAB_LABELS[nextTab]}`);
+    if (swipeTimerRef.current) window.clearTimeout(swipeTimerRef.current);
+    swipeTimerRef.current = window.setTimeout(() => setSwipeFeedback(null), 900);
+  };
+
+  const tabSwipeProps = {
+    onTouchStart: handlePanelTouchStart,
+    onTouchEnd: handlePanelTouchEnd,
+  };
+
   const handleSaveHighlight = (color: HighlightColor) => {
     if (!selectedExcerpt.trim()) return;
     addHighlight(selectedExcerpt, color);
@@ -604,6 +658,22 @@ export function FichePage({
                 ) : null}
                 <button
                   type="button"
+                  onClick={() => setQuickGlossaryOpen(true)}
+                  aria-label="Ouvrir le glossaire rapide"
+                  className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <BookMarked className="h-4 w-4 text-indigo-500" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportModalOpen(true)}
+                  aria-label="Signaler une erreur ou suggérer"
+                  className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <Flag className="h-4 w-4 text-amber-500" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
                   onClick={() => {
                     setShareSectionId(null);
                     setShareModalOpen(true);
@@ -650,6 +720,22 @@ export function FichePage({
                   {isFicheFavorite ? 'Favori' : 'Épingler'}
                 </button>
               ) : null}
+              <button
+                type="button"
+                onClick={() => setQuickGlossaryOpen(true)}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <BookMarked className="h-3.5 w-3.5 text-indigo-500" aria-hidden="true" />
+                Glossaire
+              </button>
+              <button
+                type="button"
+                onClick={() => setReportModalOpen(true)}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <Flag className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                Signaler
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -913,6 +999,7 @@ export function FichePage({
         tabIndex={activeTab === 'cours' ? 0 : undefined}
         hidden={activeTab === 'cours' ? undefined : ('until-found' as unknown as boolean)}
         className="print-show-panel"
+        {...tabSwipeProps}
       >
         <div className={zenMode ? 'mx-auto max-w-3xl' : 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px]'}>
           <div className="min-w-0 space-y-4">
@@ -1585,6 +1672,7 @@ export function FichePage({
         tabIndex={activeTab === 'flashcards' ? 0 : undefined}
         hidden={activeTab === 'flashcards' ? undefined : ('until-found' as unknown as boolean)}
         className="no-print"
+        {...tabSwipeProps}
       >
         <div className="mx-auto max-w-3xl space-y-4">
           {isAdmin ? (
@@ -1621,6 +1709,7 @@ export function FichePage({
         tabIndex={activeTab === 'qcm' ? 0 : undefined}
         hidden={activeTab === 'qcm' ? undefined : ('until-found' as unknown as boolean)}
         className="no-print"
+        {...tabSwipeProps}
       >
         <div className="mx-auto max-w-3xl space-y-4">
           {isAdmin ? (
@@ -1640,7 +1729,7 @@ export function FichePage({
             questions={fiche.qcm}
             bestScore={qcmScores[fiche.id]}
             onComplete={(score, total) => {
-              onRecordQcmScore(fiche.id, score, total);
+              onRecordQcmScore(fiche.id, score, total, fiche.matiere);
               const goal20 = targetGrade ?? 14;
               if (total > 0 && (score / total) * 20 >= goal20) {
                 triggerCelebration({
@@ -1667,6 +1756,7 @@ export function FichePage({
         tabIndex={activeTab === 'notes' ? 0 : undefined}
         hidden={activeTab === 'notes' ? undefined : ('until-found' as unknown as boolean)}
         className="no-print"
+        {...tabSwipeProps}
       >
         <div className="mx-auto max-w-4xl">
           <PersonalNotesPanel
@@ -1754,12 +1844,46 @@ export function FichePage({
         </section>
       ) : null}
 
+      <div className="no-print mt-4 flex justify-center">
+        <button
+          type="button"
+          onClick={() => setReportModalOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-600 shadow-2xs transition hover:border-amber-300 hover:text-amber-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:border-amber-800 dark:hover:text-amber-300"
+        >
+          <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+          Signaler une erreur ou suggérer une amélioration sur cette fiche
+        </button>
+      </div>
+
+      {swipeFeedback ? (
+        <div
+          aria-live="polite"
+          className="no-print animate-fade-slide-up pointer-events-none fixed bottom-22 left-1/2 z-[62] -translate-x-1/2 rounded-full bg-slate-900/90 px-4 py-1.5 text-xs font-bold text-white shadow-lg backdrop-blur-xs lg:hidden dark:bg-slate-100 dark:text-slate-900"
+        >
+          {swipeFeedback}
+        </div>
+      ) : null}
+
       <ShareQrModal
         open={shareModalOpen}
         onClose={() => setShareModalOpen(false)}
         fiche={fiche}
         matiereNom={matiere.nom}
         initialSectionId={shareSectionId}
+      />
+
+      <QuickGlossaryDrawer
+        open={quickGlossaryOpen}
+        onClose={() => setQuickGlossaryOpen(false)}
+        index={index}
+        currentMatiereSlug={matiere.slug}
+      />
+
+      <ReportFeedbackModal
+        open={reportModalOpen}
+        onClose={() => setReportModalOpen(false)}
+        fiche={fiche}
+        onOpenAuth={onOpenAuth}
       />
 
       {/* Bulle contextuelle au clic sur un passage surligné */}

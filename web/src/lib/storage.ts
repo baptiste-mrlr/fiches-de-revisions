@@ -6,6 +6,7 @@ import type {
   FicheStatutRevision,
   FlashcardStatut,
   ParcoursL3,
+  QcmAttemptEntry,
   QcmBestScore,
   UserFavorites,
   UserPreferences,
@@ -116,6 +117,45 @@ export function sanitizeStudyDates(raw: unknown): string[] {
   return Array.from(valid).sort().slice(-365);
 }
 
+export function sanitizeQcmHistory(raw: unknown): QcmAttemptEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const valid: QcmAttemptEntry[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const entry = item as Partial<QcmAttemptEntry>;
+    if (
+      typeof entry.ficheId !== 'string' ||
+      !entry.ficheId.trim() ||
+      typeof entry.score !== 'number' ||
+      !Number.isFinite(entry.score) ||
+      typeof entry.total !== 'number' ||
+      !Number.isFinite(entry.total) ||
+      entry.total <= 0 ||
+      typeof entry.date !== 'string' ||
+      !entry.date.trim()
+    ) {
+      continue;
+    }
+    const cleanEntry: QcmAttemptEntry = {
+      ficheId: entry.ficheId.trim().slice(0, 140),
+      score: Math.max(0, Math.round(entry.score)),
+      total: Math.max(1, Math.round(entry.total)),
+      date: entry.date.trim().slice(0, 64),
+      ...(typeof entry.matiere === 'string' && entry.matiere.trim()
+        ? { matiere: entry.matiere.trim().slice(0, 80) }
+        : {}),
+    };
+    const key = `${cleanEntry.ficheId}|${cleanEntry.date}|${cleanEntry.score}|${cleanEntry.total}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    valid.push(cleanEntry);
+  }
+  return valid
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-150);
+}
+
 function sanitizeIdList(raw: unknown, max: number): string[] {
   if (!Array.isArray(raw)) return [];
   const out: string[] = [];
@@ -173,6 +213,7 @@ function emptyProgress(): UserProgress {
     version: 1,
     ficheStatus: {},
     qcmScores: {},
+    qcmHistory: [],
     flashcardStatus: {},
     studyDates: [],
     favorites: { fiches: [], flashcards: [], qcm: [] },
@@ -185,6 +226,7 @@ function sanitizeProgress(raw: Partial<UserProgress> | null | undefined): UserPr
   if (!raw || typeof raw !== 'object') return emptyProgress();
   const profile = sanitizeProfileInfo(raw.profile);
   const studyDates = sanitizeStudyDates(raw.studyDates);
+  const qcmHistory = sanitizeQcmHistory(raw.qcmHistory);
   const favorites = sanitizeFavorites(raw.favorites);
   const cleanPrefs = sanitizeUiPreferences(raw.preferences);
   const examDatesByMatiere = sanitizeExamDatesByMatiere(raw.examDatesByMatiere);
@@ -197,6 +239,7 @@ function sanitizeProgress(raw: Partial<UserProgress> | null | undefined): UserPr
     version: 1,
     ficheStatus: raw.ficheStatus && typeof raw.ficheStatus === 'object' ? raw.ficheStatus : {},
     qcmScores: raw.qcmScores && typeof raw.qcmScores === 'object' ? raw.qcmScores : {},
+    qcmHistory,
     flashcardStatus:
       raw.flashcardStatus && typeof raw.flashcardStatus === 'object' ? raw.flashcardStatus : {},
     profile,
@@ -278,6 +321,11 @@ function mergeProgress(local: UserProgress, remote: UserProgress): UserProgress 
     ...(local.studyDates ?? []),
   ]);
 
+  const qcmHistory = sanitizeQcmHistory([
+    ...(remote.qcmHistory ?? []),
+    ...(local.qcmHistory ?? []),
+  ]);
+
   const profile = mergeProfileInfo(local.profile, remote.profile);
   const favorites = mergeFavorites(local.favorites, remote.favorites);
   const mergedPrefs = sanitizeUiPreferences({
@@ -299,6 +347,7 @@ function mergeProgress(local: UserProgress, remote: UserProgress): UserProgress 
     version: 1,
     ficheStatus,
     qcmScores,
+    qcmHistory,
     flashcardStatus,
     profile,
     studyDates,
@@ -528,15 +577,23 @@ export function useProgress(user: User | null = null) {
   );
 
   const recordQcmScore = useCallback(
-    (ficheId: string, score: number, total: number) => {
+    (ficheId: string, score: number, total: number, matiere?: string) => {
       updateAndPersist((prev) => {
+        const nowIso = new Date().toISOString();
         const existing = prev.qcmScores[ficheId];
         const prevRatio = existing && existing.total > 0 ? existing.bestScore / existing.total : -1;
         const nextRatio = total > 0 ? score / total : 0;
         const nextStudyDates = addTodayStudyDate(prev.studyDates);
-        if (existing && prevRatio > nextRatio && nextStudyDates === prev.studyDates) {
-          return prev;
-        }
+        const nextHistory = sanitizeQcmHistory([
+          ...(prev.qcmHistory ?? []),
+          {
+            ficheId,
+            score,
+            total,
+            date: nowIso,
+            ...(matiere ? { matiere } : {}),
+          },
+        ]);
         return {
           ...prev,
           qcmScores:
@@ -547,9 +604,10 @@ export function useProgress(user: User | null = null) {
                   [ficheId]: {
                     bestScore: score,
                     total,
-                    updatedAt: new Date().toISOString(),
+                    updatedAt: nowIso,
                   },
                 },
+          qcmHistory: nextHistory,
           studyDates: nextStudyDates,
         };
       });

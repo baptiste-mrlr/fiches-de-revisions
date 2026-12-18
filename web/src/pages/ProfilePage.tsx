@@ -54,6 +54,7 @@ import { computeStreakStats, type SyncState } from '../lib/storage';
 import { useAllPersonalNotes } from '../lib/allPersonalNotes';
 import { getMatiereColors, getMatiereIcon } from '../lib/palette';
 import { ProgressRing } from '../components/ProgressRing';
+import { ProfileAnalyticsCharts } from '../components/ProfileAnalyticsCharts';
 import { AVATAR_THEMES, UserAvatar, getFullDisplayName } from '../components/UserAvatar';
 
 interface ProfilePageProps {
@@ -961,6 +962,8 @@ export function ProfilePage({
               </div>
             </div>
           </div>
+
+          <ProfileAnalyticsCharts index={index} progress={progress} />
 
           {/* Breakdown by UE & Subject */}
           <div className="space-y-5">

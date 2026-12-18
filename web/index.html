@@ -23,15 +23,20 @@
           document.querySelector('meta[name="color-scheme"]').content = "light";
         }
         document.documentElement.dataset.theme = resolvedTheme;
-        document.documentElement.dataset.font = prefs && prefs.fontFamily === "serif" ? "serif" : "sans";
+        document.documentElement.dataset.font =
+          prefs && (prefs.fontFamily === "serif" || prefs.fontFamily === "dyslexic")
+            ? prefs.fontFamily
+            : "sans";
         document.documentElement.dataset.accent = (prefs && prefs.accentColor) ? prefs.accentColor : "indigo";
+        document.documentElement.dataset.contrast = (prefs && prefs.highContrast) ? "high" : "normal";
+        document.documentElement.dataset.spacing = (prefs && prefs.relaxedSpacing) ? "relaxed" : "normal";
       } catch (e) {}
     </script>
     <title>Fiches de révisions L3 MDO - IAE de Valenciennes</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
