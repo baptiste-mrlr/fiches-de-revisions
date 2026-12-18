@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { Bell, CheckCheck, Sparkles } from 'lucide-react';
+import { Bell, CheckCheck, Sparkles, X } from 'lucide-react';
 import type { Fiche, Matiere } from '../types';
 import { getMatiereColors } from '../lib/palette';
 
@@ -95,27 +96,48 @@ export function WhatsNewPopover({
         ) : null}
       </button>
 
+      {open
+        ? createPortal(
+            <div
+              className="no-print fixed inset-0 z-[55] bg-slate-950/25 sm:hidden"
+              aria-hidden="true"
+              onClick={() => setOpen(false)}
+            />,
+            document.body,
+          )
+        : null}
+
       {open ? (
         <div
           role="dialog"
           aria-label="Centre des nouveautés"
-          className="animate-fade-slide-up absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+          className="animate-fade-slide-up fixed inset-x-3 top-16 z-[60] max-h-[75dvh] overflow-hidden rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xl sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-80 sm:max-h-none dark:border-slate-800 dark:bg-slate-900"
         >
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5 dark:border-slate-800">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
-              <Sparkles className="h-3.5 w-3.5 text-indigo-500" aria-hidden="true" />
-              Nouveautés &amp; Mises à jour
+            <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-indigo-500" aria-hidden="true" />
+              <span className="truncate">Nouveautés &amp; Mises à jour</span>
             </span>
-            {latestIso && unreadCount > 0 ? (
+            <div className="flex shrink-0 items-center gap-1">
+              {latestIso && unreadCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => onMarkAllSeen(latestIso)}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
+                >
+                  <CheckCheck className="h-3 w-3" aria-hidden="true" />
+                  Tout lire
+                </button>
+              ) : null}
               <button
                 type="button"
-                onClick={() => onMarkAllSeen(latestIso)}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
+                onClick={() => setOpen(false)}
+                aria-label="Fermer les notifications"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 sm:hidden dark:hover:bg-slate-800"
               >
-                <CheckCheck className="h-3 w-3" aria-hidden="true" />
-                Tout lire
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
-            ) : null}
+            </div>
           </div>
 
           {recentFiches.length === 0 ? (
@@ -123,7 +145,7 @@ export function WhatsNewPopover({
               Aucune fiche publiée pour le moment.
             </p>
           ) : (
-            <ul className="mt-2 max-h-72 space-y-1.5 overflow-y-auto pr-0.5">
+            <ul className="mt-2 max-h-[56dvh] space-y-1.5 overflow-y-auto pr-0.5 sm:max-h-72">
               {recentFiches.map((f) => {
                 const mat = matiereBySlug.get(f.matiere);
                 const colors = getMatiereColors(mat?.couleur ?? 'indigo');
@@ -133,7 +155,7 @@ export function WhatsNewPopover({
                   : badge !== null;
 
                 return (
-                  <li key={f.id}>
+                  <li key={f.id} className="min-w-0">
                     <Link
                       to={`/matiere/${f.matiere}/${f.slug}`}
                       onClick={() => {

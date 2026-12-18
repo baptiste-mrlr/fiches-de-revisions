@@ -1,0 +1,46 @@
+name: Déployer les règles Firestore
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - firestore.rules
+      - firestore.indexes.json
+      - firebase.json
+      - .github/workflows/deploy-firestore-rules.yml
+  workflow_dispatch:
+
+concurrency:
+  group: firestore-rules
+  cancel-in-progress: false
+
+jobs:
+  deploy-rules:
+    name: Déploiement automatique des règles Firestore
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Configurer Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Déployer firestore.rules et firestore.indexes.json
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          if [ -n "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            SA_FILE="$RUNNER_TEMP/firebase-sa.json"
+            printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$SA_FILE"
+            export GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE"
+            npx -y firebase-tools@latest deploy --only firestore:rules,firestore:indexes --project revisel3-mdo-iae --non-interactive
+            rm -f "$SA_FILE"
+          elif [ -n "$FIREBASE_TOKEN" ]; then
+            npx -y firebase-tools@latest deploy --only firestore:rules,firestore:indexes --project revisel3-mdo-iae --non-interactive
+          else
+            echo "::notice::Aucun secret FIREBASE_SERVICE_ACCOUNT (ou FIREBASE_TOKEN) configuré dans GitHub (Settings → Secrets and variables → Actions). Déploiement distant ignoré pour ce push."
+          fi

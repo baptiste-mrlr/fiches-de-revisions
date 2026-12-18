@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Monitor, Moon, Palette, ScrollText, Sun, Type } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Monitor, Moon, Palette, ScrollText, Sun, Type, X } from 'lucide-react';
 import type {
   AccentColorPreference,
   ReadingFontPreference,
@@ -103,13 +104,37 @@ export function ThemeToggle({ preferences, onUpdatePreferences }: ThemeTogglePro
         )}
       </button>
 
+      {open
+        ? createPortal(
+            <div
+              className="no-print fixed inset-0 z-[55] bg-slate-950/25 sm:hidden"
+              aria-hidden="true"
+              onClick={() => setOpen(false)}
+            />,
+            document.body,
+          )
+        : null}
+
       {open ? (
         <div
           role="dialog"
           aria-label="Paramètres d'apparence"
-          className="animate-fade-slide-up absolute right-0 z-50 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+          className="animate-fade-slide-up fixed inset-x-3 top-16 z-[60] max-h-[80dvh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xl sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-72 sm:max-h-none dark:border-slate-800 dark:bg-slate-900"
         >
           <div className="space-y-3.5">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2 sm:hidden dark:border-slate-800">
+              <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                Apparence &amp; confort
+              </span>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Fermer"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
             <div>
               <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
                 <Palette className="h-3.5 w-3.5" aria-hidden="true" />
